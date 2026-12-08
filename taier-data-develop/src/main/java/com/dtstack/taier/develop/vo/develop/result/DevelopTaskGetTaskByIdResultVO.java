@@ -130,6 +130,17 @@ public class DevelopTaskGetTaskByIdResultVO {
     @ApiModelProperty(value = "任务参数", example = "job.executor:1")
     private String taskParams;
 
+    /** 上下游输入和输出参数配置，使用 JSON 数组字符串。 */
+    private String chainParams;
+
+    public String getChainParams() {
+        return chainParams;
+    }
+
+    public void setChainParams(String chainParams) {
+        this.chainParams = chainParams;
+    }
+
     @ApiModelProperty(value = "调度配置")
     private String scheduleConf;
 

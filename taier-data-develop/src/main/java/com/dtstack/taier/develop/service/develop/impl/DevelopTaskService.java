@@ -29,6 +29,7 @@ import com.dtstack.taier.common.enums.Deleted;
 import com.dtstack.taier.common.enums.DictType;
 import com.dtstack.taier.common.enums.EComputeType;
 import com.dtstack.taier.common.enums.EFTPTaskFileType;
+import com.dtstack.taier.common.enums.EParamType;
 import com.dtstack.taier.common.enums.EScheduleJobType;
 import com.dtstack.taier.common.enums.EScheduleStatus;
 import com.dtstack.taier.common.enums.ResourceRefType;
@@ -38,6 +39,7 @@ import com.dtstack.taier.common.exception.TaierDefineException;
 import com.dtstack.taier.common.util.AssertUtils;
 import com.dtstack.taier.common.util.FileUtil;
 import com.dtstack.taier.common.util.PublicUtil;
+import com.dtstack.taier.dao.domain.ChainParamType;
 import com.dtstack.taier.dao.domain.Component;
 import com.dtstack.taier.dao.domain.DevelopCatalogue;
 import com.dtstack.taier.dao.domain.DevelopDataSource;
@@ -45,6 +47,7 @@ import com.dtstack.taier.dao.domain.DevelopSysParameter;
 import com.dtstack.taier.dao.domain.DevelopTaskParam;
 import com.dtstack.taier.dao.domain.DevelopTaskTask;
 import com.dtstack.taier.dao.domain.Dict;
+import com.dtstack.taier.dao.domain.ScheduleTaskChainParam;
 import com.dtstack.taier.dao.domain.ScheduleTaskShade;
 import com.dtstack.taier.dao.domain.ScheduleTaskTaskShade;
 import com.dtstack.taier.dao.domain.Task;
@@ -131,6 +134,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -523,6 +527,9 @@ public class DevelopTaskService extends ServiceImpl<DevelopTaskMapper, Task> {
         SavaTaskDTO savaTaskDTO = new SavaTaskDTO();
         scheduleTasks.setExtraInfo(extraInfo);
         savaTaskDTO.setScheduleTaskShade(scheduleTasks);
+        if (task.getChainParams() != null) {
+            savaTaskDTO.setChainParams(parseChainParams(task.getChainParams()));
+        }
         List<DevelopTaskTask> allParentTask = developTaskTaskService.getAllParentTask(taskId);
         savaTaskDTO.setParentTaskIdList(allParentTask.stream().map(DevelopTaskTask::getParentTaskId).collect(Collectors.toList()));
         this.taskService.saveTask(savaTaskDTO);
@@ -537,7 +544,7 @@ public class DevelopTaskService extends ServiceImpl<DevelopTaskMapper, Task> {
      * @return info信息
      * @throws Exception
      */
-    private String getExtraInfo(Task task, Long userId) throws Exception {
+    String getExtraInfo(Task task, Long userId) throws Exception {
         String extraInfo = "";
         Long taskId = task.getId();
         Map<String, Object> actionParam = JsonUtils.objectToMap(task);
@@ -675,12 +682,13 @@ public class DevelopTaskService extends ServiceImpl<DevelopTaskMapper, Task> {
             if (task != null && task.getName().equals(taskVO.getName()) && !task.getId().equals(taskVO.getId())) {
                 throw new TaierDefineException(ErrorCode.NAME_ALREADY_EXIST);
             }
-            developTaskParamService.checkParams(taskVO.getSqlText(), taskVO.getTaskVariables());
+            checkTaskParams(taskVO);
             updateTask(taskVO);
         } else {
             if (task != null) {
                 throw new TaierDefineException(ErrorCode.NAME_ALREADY_EXIST);
             }
+            checkChainTaskParams(taskVO, false);
             addTask(taskVO);
         }
         if (BooleanUtils.isTrue(taskParam)) {
@@ -701,6 +709,68 @@ public class DevelopTaskService extends ServiceImpl<DevelopTaskMapper, Task> {
      *
      * @param taskVO 任务信息
      */
+    public void checkTaskParams(TaskVO taskVO) {
+        checkChainTaskParams(taskVO, true);
+    }
+
+    public void checkChainTaskParams(TaskVO taskVO, boolean checkOrdinaryParams) {
+        String sql = taskVO.getSqlText();
+        String chainParams = taskVO.getChainParams();
+        if (chainParams == null && taskVO.getId() != null) {
+            Task current = developTaskMapper.selectById(taskVO.getId());
+            chainParams = current == null ? null : current.getChainParams();
+        }
+        Set<String> inputNames = new HashSet<>();
+        for (ScheduleTaskChainParam param : parseChainParams(chainParams)) {
+            if (Integer.valueOf(ChainParamType.INPUT).equals(param.getType())) {
+                inputNames.add(param.getParamName());
+                if (sql != null) {
+                    sql = sql.replace("${" + param.getParamName() + "}", "");
+                }
+            }
+        }
+        if (!inputNames.isEmpty() && taskVO.getTaskVariables() != null) {
+            taskVO.setTaskVariables(taskVO.getTaskVariables().stream()
+                    .filter(param -> !inputNames.contains(param.get("paramName"))
+                            || (!Objects.equals(EParamType.CUSTOMIZE_TYPE.getType(), param.get("type"))
+                            && StringUtils.isNotEmpty(Objects.toString(param.get("paramCommand"), ""))))
+                    .collect(Collectors.toList()));
+        }
+        if (checkOrdinaryParams) {
+            developTaskParamService.checkParams(sql, taskVO.getTaskVariables());
+        }
+    }
+
+    static List<ScheduleTaskChainParam> parseChainParams(String json) {
+        if (json == null) {
+            return Collections.emptyList();
+        }
+        List<ScheduleTaskChainParam> params;
+        try {
+            params = JSONObject.parseArray(json, ScheduleTaskChainParam.class);
+        } catch (Exception e) {
+            throw new TaierDefineException("链路参数必须是 JSON 数组", e);
+        }
+        if (params == null) {
+            throw new TaierDefineException("链路参数必须是 JSON 数组");
+        }
+        for (ScheduleTaskChainParam param : params) {
+            if (param == null || StringUtils.isEmpty(param.getParamName())) {
+                throw new TaierDefineException("链路参数名称不能为空");
+            }
+            if (Integer.valueOf(ChainParamType.INPUT).equals(param.getType())) {
+                if (param.getFatherTaskId() == null || StringUtils.isEmpty(param.getFatherParamName())) {
+                    throw new TaierDefineException("输入参数必须指定来源任务和参数名");
+                }
+            } else if (!Integer.valueOf(ChainParamType.OUTPUT).equals(param.getType())
+                    || !Arrays.asList(ChainParamType.CUSTOM, ChainParamType.CONSTANT, ChainParamType.SQL_RESULT)
+                    .contains(param.getOutputParamType()) || StringUtils.isEmpty(param.getParamCommand())) {
+                throw new TaierDefineException("输出参数必须指定有效的类型和内容");
+            }
+        }
+        return params;
+    }
+
     private void addTask(TaskVO taskVO) {
         taskVO.setJobId(actionService.generateUniqueSign());
         taskVO.setGmtCreate(Timestamp.valueOf(LocalDateTime.now()));

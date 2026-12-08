@@ -45,9 +45,12 @@ import com.dtstack.taier.scheduler.jobdealer.bo.JobLogInfo;
 import com.dtstack.taier.scheduler.jobdealer.bo.JobStatusFrequency;
 import com.dtstack.taier.scheduler.jobdealer.cache.ShardCache;
 import com.dtstack.taier.scheduler.jobdealer.cache.ShardManager;
+import com.dtstack.taier.scheduler.service.ChainParamSupport;
 import com.dtstack.taier.scheduler.service.ClusterService;
+import com.dtstack.taier.scheduler.service.ScheduleChainParamService;
 import com.dtstack.taier.scheduler.service.ScheduleJobCacheService;
 import com.dtstack.taier.scheduler.service.ScheduleJobService;
+import com.dtstack.taier.scheduler.service.ScriptService;
 import com.google.common.collect.Maps;
 import org.apache.commons.collections.MapUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -59,6 +62,8 @@ import org.springframework.context.ApplicationContext;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ScheduledExecutorService;
@@ -79,6 +84,9 @@ public class JobStatusDealer implements Runnable {
 
     private final static Logger LOGGER = LoggerFactory.getLogger(JobStatusDealer.class);
 
+    // 同一调度进程内，一个实例只能由一个线程处理状态和输出清理。
+    private static final Set<String> JOBS_IN_PROGRESS = ConcurrentHashMap.newKeySet();
+
     /**
      * 最大允许查询不到任务信息的次数--超过这个次数任务会被设置为CANCELED
      */
@@ -98,6 +106,7 @@ public class JobStatusDealer implements Runnable {
     private ShardCache shardCache;
     private String jobResource;
     private ScheduleJobService scheduleJobService;
+    private ScheduleChainParamService scheduleChainParamService;
     private ScheduleJobCacheService scheduleJobCacheService;
     private JobRestartDealer jobRestartDealer;
     private WorkerOperator workerOperator;
@@ -183,57 +192,90 @@ public class JobStatusDealer implements Runnable {
             LOGGER.info("jobId:{} set job finished, status:{}, scheduleJob is {} null, engineJobCache is {} null, engineJobId is {} blank.",
                     jobId, status, scheduleJob == null ? "" : "not", engineJobCache == null ? "" : "not", engineJobId == null ? "" : "not");
         } else {
-            String engineTaskId = scheduleJob.getEngineJobId();
-            String appId = scheduleJob.getApplicationId();
             ParamAction paramAction = PublicUtil.jsonStrToObject(engineJobCache.getJobInfo(), ParamAction.class);
-            Integer taskType = paramAction.getTaskType();
-            Map<String, Object> pluginInfo = paramAction.getPluginInfo();
-            EDeployMode deployMode = pluginWrapper.getDeployMode(taskType, paramAction.getTaskParams(), paramAction.getComputeType(), paramAction.getTenantId());
-            JobIdentifier jobIdentifier = new JobIdentifier(engineTaskId, appId, jobId, scheduleJob.getTenantId(), taskType, deployMode.getType(),
-                    null, MapUtils.isEmpty(pluginInfo) ? null : JSONObject.toJSONString(pluginInfo), paramAction.getComponentVersion(), paramAction.getQueueName());
-
-            TaskStatus taskStatus;
-            EJobClientType jobClientType = EJobClientType.getJobClientTypeByTask(taskType);
-            if(EJobClientType.DATASOURCE_PLUGIN == jobClientType){
-                taskStatus = TaskStatus.FAILED;
-            } else {
-                taskStatus = workerOperator.getJobStatus(jobIdentifier);
+            boolean chainOutput = Boolean.TRUE.equals(paramAction.getChainOutput());
+            if (!chainOutput) {
+                updateRunningJob(scheduleJob, engineJobCache, paramAction, false);
+            } else if (JOBS_IN_PROGRESS.add(jobId)) {
+                try {
+                    updateRunningJob(scheduleJob, engineJobCache, paramAction, true);
+                } finally {
+                    JOBS_IN_PROGRESS.remove(jobId);
+                }
             }
+        }
+    }
+
+    private void updateRunningJob(ScheduleJob scheduleJob, ScheduleJobCache engineJobCache,
+                                  ParamAction paramAction, boolean chainOutput) throws Exception {
+        String jobId = scheduleJob.getJobId();
+        String engineTaskId = scheduleJob.getEngineJobId();
+        String appId = scheduleJob.getApplicationId();
+        Integer taskType = paramAction.getTaskType();
+        Map<String, Object> pluginInfo = paramAction.getPluginInfo();
+        EDeployMode deployMode = pluginWrapper.getDeployMode(taskType, paramAction.getTaskParams(), paramAction.getComputeType(), paramAction.getTenantId());
+        JobIdentifier jobIdentifier = new JobIdentifier(engineTaskId, appId, jobId, scheduleJob.getTenantId(), taskType, deployMode.getType(),
+                null, MapUtils.isEmpty(pluginInfo) ? null : JSONObject.toJSONString(pluginInfo), paramAction.getComponentVersion(), paramAction.getQueueName());
+
+        TaskStatus taskStatus;
+        EJobClientType jobClientType = EJobClientType.getJobClientTypeByTask(taskType);
+        if(EJobClientType.DATASOURCE_PLUGIN == jobClientType){
+            taskStatus = TaskStatus.FAILED;
+        } else {
+            taskStatus = workerOperator.getJobStatus(jobIdentifier);
+        }
+
+        if (LOGGER.isDebugEnabled()) {
+            LOGGER.debug("------ jobId:{} dealJob status:{}", jobId, taskStatus);
+        }
+
+        if (taskStatus != null) {
+
+            taskStatus = checkNotFoundStatus(taskStatus, jobId);
+            if (chainOutput && taskStatus == TaskStatus.FINISHED && (EScheduleJobType.SPARK_SQL.getType().equals(taskType)
+                    || ChainParamSupport.writesScriptText(taskType))) {
+                // 输出校验先于重试判断和终态发布，下游只能在结果校验通过后看到成功状态。
+                try {
+                    if (ChainParamSupport.writesScriptText(taskType)) {
+                        scheduleChainParamService.validateScriptOutputs(
+                                jobId, scheduleJob.getTenantId(), paramAction.getShellParams());
+                    } else {
+                        scheduleChainParamService.validateOrcOutputs(jobId, scheduleJob.getTenantId());
+                    }
+                } catch (Exception e) {
+                    LOGGER.error("实例 {} 的计算型输出校验失败", jobId, e);
+                    taskStatus = TaskStatus.FAILED;
+                }
+            }
+            Integer status = taskStatus.getStatus();
+            // 重试状态 先不更新状态
+            boolean isRestart = jobRestartDealer.checkAndRestart(status, scheduleJob, engineJobCache, (job, client) -> jobLogDealer.executeLogRunnable(() -> {
+                String engineLog = workerOperator.getEngineLog(jobIdentifier);
+                jobRestartDealer.jobRetryRecord(job, client, engineLog);
+            }));
+            if (isRestart) {
+                LOGGER.info("----- jobId:{} after dealJob status:{}", jobId, taskStatus);
+                return;
+            }
+
+            shardCache.updateLocalMemTaskStatus(jobId, status);
+            updateJobStatusWithPredicate(scheduleJob, jobId, status, chainOutput);
+
+            //数据的更新顺序，先更新job_cache，再更新engine_batch_job
+            if (TaskStatus.getStoppedStatus().contains(status)) {
+                if (chainOutput && ChainParamSupport.writesScriptText(taskType)) {
+                    ScriptService.cleanLocalOutputs(paramAction.getShellParams());
+                }
+                jobLogDelayDealer(jobId, jobIdentifier, engineJobCache.getComputeType(),scheduleJob.getType());
+                jobStatusFrequency.remove(jobId);
+                scheduleJobCacheService.deleteByJobId(jobId);
+                updateHistoryEndTime(jobId,appId);
+                LOGGER.info("------ jobId:{} is stop status {} delete jobCache", jobId, status);
+            }
+
 
             if (LOGGER.isDebugEnabled()) {
-                LOGGER.debug("------ jobId:{} dealJob status:{}", jobId, taskStatus);
-            }
-
-            if (taskStatus != null) {
-
-                taskStatus = checkNotFoundStatus(taskStatus, jobId);
-                Integer status = taskStatus.getStatus();
-                // 重试状态 先不更新状态
-                boolean isRestart = jobRestartDealer.checkAndRestart(status, scheduleJob, engineJobCache, (job, client) -> jobLogDealer.executeLogRunnable(() -> {
-                    String engineLog = workerOperator.getEngineLog(jobIdentifier);
-                    jobRestartDealer.jobRetryRecord(job, client, engineLog);
-                }));
-                if (isRestart) {
-                    LOGGER.info("----- jobId:{} after dealJob status:{}", jobId, taskStatus);
-                    return;
-                }
-
-                shardCache.updateLocalMemTaskStatus(jobId, status);
-                updateJobStatusWithPredicate(scheduleJob, jobId, status);
-
-                //数据的更新顺序，先更新job_cache，再更新engine_batch_job
-                if (TaskStatus.getStoppedStatus().contains(status)) {
-                    jobLogDelayDealer(jobId, jobIdentifier, engineJobCache.getComputeType(),scheduleJob.getType());
-                    jobStatusFrequency.remove(jobId);
-                    scheduleJobCacheService.deleteByJobId(jobId);
-                    updateHistoryEndTime(jobId,appId);
-                    LOGGER.info("------ jobId:{} is stop status {} delete jobCache", jobId, status);
-                }
-
-
-                if (LOGGER.isDebugEnabled()) {
-                    LOGGER.debug("------ jobId:{} after dealJob status:{}", jobId, taskStatus);
-                }
+                LOGGER.debug("------ jobId:{} after dealJob status:{}", jobId, taskStatus);
             }
         }
     }
@@ -249,7 +291,7 @@ public class JobStatusDealer implements Runnable {
                 .eq(ScheduleJobHistory::getApplicationId, appId));
     }
 
-    private void updateJobStatusWithPredicate(ScheduleJob scheduleJob, String jobId, Integer status) {
+    private void updateJobStatusWithPredicate(ScheduleJob scheduleJob, String jobId, Integer status, boolean chainOutput) {
         //流计算只有在状态变更(且任务没有被手动停止 进入CANCELLING)的时候才去更新schedule_job表
         Predicate<ScheduleJob> isStreamUpdateConditions = job ->
                 ComputeType.STREAM.getType().equals(job.getComputeType())
@@ -265,7 +307,11 @@ public class JobStatusDealer implements Runnable {
         if (ComputeType.BATCH.getType().equals(scheduleJob.getComputeType()) || isStreamUpdateConditions.test(scheduleJob) || isStreamCancellingConditions.test(scheduleJob)) {
             if (TaskStatus.getStoppedStatus().contains(status)) {
                 // 如果是停止状态 更新停止时间
-                scheduleJobService.updateJobStatusAndExecTime(jobId, status);
+                if (chainOutput) {
+                    scheduleJobService.updateChainJobStatusAndExecTime(jobId, status);
+                } else {
+                    scheduleJobService.updateJobStatusAndExecTime(jobId, status);
+                }
             } else {
                 scheduleJobService.updateStatus(jobId, status);
             }
@@ -335,6 +381,7 @@ public class JobStatusDealer implements Runnable {
         this.jobRestartDealer = applicationContext.getBean(JobRestartDealer.class);
         this.workerOperator = applicationContext.getBean(WorkerOperator.class);
         this.scheduleJobService = applicationContext.getBean(ScheduleJobService.class);
+        this.scheduleChainParamService = applicationContext.getBean(ScheduleChainParamService.class);
         this.clusterService = applicationContext.getBean(ClusterService.class);
         this.scheduleJobCacheService = applicationContext.getBean(ScheduleJobCacheService.class);
         this.scheduleJobHistoryMapper = applicationContext.getBean(ScheduleJobHistoryMapper.class);

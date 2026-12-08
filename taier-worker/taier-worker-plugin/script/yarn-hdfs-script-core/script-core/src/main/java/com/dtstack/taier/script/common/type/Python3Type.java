@@ -19,7 +19,7 @@
 package com.dtstack.taier.script.common.type;
 
 import com.dtstack.taier.script.ScriptConfiguration;
-import org.apache.commons.lang.StringUtils;
+import org.apache.commons.lang3.StringUtils;
 
 public class Python3Type extends AbstractPythonType {
 

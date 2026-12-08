@@ -25,14 +25,21 @@ import com.dtstack.taier.common.enums.TempJobType;
 import com.dtstack.taier.common.exception.TaierDefineException;
 import com.dtstack.taier.common.util.JsonUtils;
 import com.dtstack.taier.common.util.MathUtil;
+import com.dtstack.taier.common.util.SqlRegexUtil;
 import com.dtstack.taier.dao.domain.DevelopSelectSql;
 import com.dtstack.taier.dao.domain.ScheduleJob;
+import com.dtstack.taier.dao.domain.ScheduleTaskChainParam;
 import com.dtstack.taier.dao.domain.ScheduleTaskShade;
 import com.dtstack.taier.dao.domain.Task;
+import com.dtstack.taier.develop.dto.devlop.BuildSqlVO;
 import com.dtstack.taier.develop.dto.devlop.ExecuteResultVO;
 import com.dtstack.taier.develop.service.develop.ITaskRunner;
 import com.dtstack.taier.develop.service.develop.TaskConfiguration;
 import com.dtstack.taier.develop.service.schedule.JobService;
+import com.dtstack.taier.develop.service.develop.runner.HiveSQLTaskRunner;
+import com.dtstack.taier.develop.sql.ParseResult;
+import com.dtstack.taier.develop.sql.SqlType;
+import com.dtstack.taier.develop.sql.formate.DtStringUtil;
 import com.dtstack.taier.develop.vo.develop.result.DevelopGetSyncTaskStatusInnerResultVO;
 import com.dtstack.taier.develop.vo.develop.result.DevelopStartSyncResultVO;
 import com.dtstack.taier.pluginapi.constrant.ConfigConstant;
@@ -40,11 +47,13 @@ import com.dtstack.taier.pluginapi.enums.TaskStatus;
 import com.dtstack.taier.pluginapi.exception.ExceptionUtil;
 import com.dtstack.taier.scheduler.impl.pojo.ParamActionExt;
 import com.dtstack.taier.scheduler.impl.pojo.ParamTaskAction;
+import com.dtstack.taier.scheduler.service.ChainParamSupport;
 import com.dtstack.taier.scheduler.service.ScheduleActionService;
 import com.dtstack.taier.scheduler.vo.action.ActionJobEntityVO;
 import com.dtstack.taier.scheduler.vo.action.ActionLogVO;
 import org.apache.commons.collections.CollectionUtils;
 import org.apache.commons.lang.StringUtils;
+import org.springframework.beans.BeanUtils;
 import org.joda.time.DateTime;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -85,6 +94,9 @@ public class DevelopJobService {
     private TaskConfiguration taskConfiguration;
 
     @Autowired
+    private HiveSQLTaskRunner hiveSQLTaskRunner;
+
+    @Autowired
     private JobParamReplace jobParamReplace;
 
     /**
@@ -92,7 +104,8 @@ public class DevelopJobService {
      *
      * @return
      */
-    public DevelopStartSyncResultVO startSyncImmediately(Long taskId, Long userId, Boolean isRoot, Long tenantId) {
+    public DevelopStartSyncResultVO startSyncImmediately(Long taskId, Long userId, Boolean isRoot, Long tenantId,
+                                                         String chainParams) {
         DevelopStartSyncResultVO developStartSyncResultVO = new DevelopStartSyncResultVO();
         developStartSyncResultVO.setMsg(null);
         developStartSyncResultVO.setJobId(null);
@@ -103,7 +116,16 @@ public class DevelopJobService {
         }
         try {
             ITaskRunner taskRunner = taskConfiguration.get(EScheduleJobType.SYNC.getType());
+            String effectiveChainParams = chainParams == null ? task.getChainParams() : chainParams;
+            boolean hasChainParams = !DevelopTaskService.parseChainParams(effectiveChainParams).isEmpty();
+            if (hasChainParams) {
+                checkTempChainTenant(task, tenantId);
+            }
+            task.setChainParams(effectiveChainParams);
             Map<String, Object> actionParam = taskRunner.readyForSyncImmediatelyJob(task, tenantId, isRoot);
+            if (hasChainParams) {
+                actionParam.put("chainParams", effectiveChainParams);
+            }
             String extraInfo = JSON.toJSONString(actionParam);
             ParamTaskAction paramTaskAction = new ParamTaskAction();
             ScheduleTaskShade scheduleTaskShade = JSON.parseObject(extraInfo, ScheduleTaskShade.class);
@@ -115,7 +137,9 @@ public class DevelopJobService {
             paramTaskAction.setTask(scheduleTaskShade);
             ParamActionExt paramActionExt = actionService.paramActionExt(paramTaskAction.getTask(), paramTaskAction.getJobId(), paramTaskAction.getFlowJobId());
             String jobId = paramActionExt.getJobId();
-            actionService.start(paramActionExt);
+            if (!actionService.start(paramActionExt) && hasChainParams) {
+                throw new TaierDefineException("临时同步任务提交失败，实例：" + jobId);
+            }
             String name = MathUtil.getString(actionParam.get("name"));
             String job = MathUtil.getString(actionParam.get("job"));
             developSelectSqlService.addSelectSql(jobId, name, TempJobType.SYNC_TASK.getType(), task.getTenantId(),
@@ -265,10 +289,15 @@ public class DevelopJobService {
      * @param taskVariables
      * @return
      */
-    public ExecuteResultVO startSqlImmediately(Long userId, Long tenantId, Long taskId, String sql, List<Map<String, Object>> taskVariables) {
+    public ExecuteResultVO startSqlImmediately(Long userId, Long tenantId, Long taskId, String sql,
+                                               List<Map<String, Object>> taskVariables, String chainParams) {
         ExecuteResultVO result = new ExecuteResultVO();
         try {
             Task task = developTaskService.getOneWithError(taskId);
+            List<ScheduleTaskChainParam> definitions = developTaskService.parseChainParams(chainParams);
+            if (!definitions.isEmpty()) {
+                return startChainJob(userId, tenantId, task, sql, taskVariables, chainParams);
+            }
             sql = jobParamReplace.paramReplace(sql, taskVariables, DateTime.now().toString("yyyyMMddHHmmss"));
             task.setSqlText(sql);
             ITaskRunner taskRunner = taskConfiguration.get(task.getTaskType());
@@ -283,6 +312,57 @@ public class DevelopJobService {
             return result;
         }
         return result;
+    }
+
+    private ExecuteResultVO startChainJob(Long userId, Long tenantId, Task task, String sql,
+                                          List<Map<String, Object>> taskVariables, String chainParams) throws Exception {
+        checkTempChainTenant(task, tenantId);
+        task.setSqlText(sql);
+        JSONObject action = JSON.parseObject(developTaskService.getExtraInfo(task, userId));
+        action.put("chainParams", chainParams);
+        String tempTable = "";
+        int tempJobType = TempJobType.OTHER.getType();
+        if (ChainParamSupport.writesOrc(task.getTaskType())) {
+            List<String> statements = DtStringUtil.splitIgnoreQuota(SqlRegexUtil.removeComment(sql), ';');
+            int last = statements.size() - 1;
+            if (last >= 0 && SqlRegexUtil.isSelect(statements.get(last).trim())) {
+                // 保留查询前的建表和写入语句，只将最后一条查询写入结果表。
+                ParseResult parseResult = new ParseResult();
+                parseResult.setSqlType(SqlType.QUERY);
+                parseResult.setStandardSql(statements.get(last).trim());
+                BuildSqlVO buildSql = EScheduleJobType.HIVE_SQL.getType().equals(task.getTaskType())
+                        ? hiveSQLTaskRunner.buildChainSql(parseResult, userId, task)
+                        : taskConfiguration.get(task.getTaskType()).buildSql(parseResult, userId, task);
+                statements.set(last, buildSql.getSql());
+                action.put("sqlText", String.join("\n;\n", statements));
+                tempTable = buildSql.getTempTable();
+                tempJobType = buildSql.getIsSelectSql();
+            }
+        }
+        if (taskVariables != null) {
+            action.put("taskParamsToReplace", JSON.toJSONString(taskVariables));
+        }
+        ScheduleTaskShade shade = new ScheduleTaskShade();
+        BeanUtils.copyProperties(task, shade);
+        shade.setTaskId(task.getId());
+        shade.setExtraInfo(action.toJSONString());
+
+        ParamActionExt instance = actionService.paramActionExt(shade, actionService.generateUniqueSign(), null);
+        if (!actionService.start(instance)) {
+            throw new TaierDefineException("临时链路任务提交失败，实例：" + instance.getJobId());
+        }
+        developSelectSqlService.addSelectSql(instance.getJobId(), tempTable, tempJobType,
+                tenantId, sql, userId, null, task.getTaskType(), task.getDatasourceId());
+        ExecuteResultVO result = new ExecuteResultVO(instance.getJobId());
+        result.setTaskType(task.getTaskType());
+        result.setContinue(true);
+        return result;
+    }
+
+    private void checkTempChainTenant(Task task, Long tenantId) {
+        if (tenantId == null || !tenantId.equals(task.getTenantId())) {
+            throw new TaierDefineException("临时链路任务与当前租户不一致");
+        }
     }
 
     /**

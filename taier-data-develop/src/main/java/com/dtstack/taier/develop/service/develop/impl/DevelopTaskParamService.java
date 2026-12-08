@@ -28,7 +28,9 @@ import com.dtstack.taier.common.exception.ErrorCode;
 import com.dtstack.taier.common.exception.TaierDefineException;
 import com.dtstack.taier.common.util.MathUtil;
 import com.dtstack.taier.common.util.PublicUtil;
+import com.dtstack.taier.dao.domain.ChainParamType;
 import com.dtstack.taier.dao.domain.DevelopSysParameter;
+import com.dtstack.taier.dao.domain.ScheduleTaskChainParam;
 import com.dtstack.taier.dao.domain.DevelopTaskParam;
 import com.dtstack.taier.dao.domain.DevelopTaskParamShade;
 import com.dtstack.taier.dao.mapper.DevelopTaskParamMapper;
@@ -85,6 +87,16 @@ public class DevelopTaskParamService {
      * @param jobContent   SQL内容
      * @param parameterSet 任务参数
      */
+    public void checkSyncParams(String jobContent, List parameterSet, String chainParams) {
+        // 只在提交校验时忽略链路入参，实例运行仍使用原始同步配置。
+        for (ScheduleTaskChainParam param : DevelopTaskService.parseChainParams(chainParams)) {
+            if (jobContent != null && Integer.valueOf(ChainParamType.INPUT).equals(param.getType())) {
+                jobContent = jobContent.replace("${" + param.getParamName() + "}", "");
+            }
+        }
+        checkParams(jobContent, parameterSet);
+    }
+
     public void checkParams(final String jobContent, final List parameterSet) {
         //校验任务参数不能为空参数
         if (CollectionUtils.isNotEmpty(parameterSet)) {

@@ -18,11 +18,14 @@
 
 package com.dtstack.taier.develop.service.develop.runner;
 
+import com.alibaba.fastjson.JSONArray;
+import com.alibaba.fastjson.JSONObject;
 import com.dtstack.taier.common.enums.EScheduleJobType;
 import com.dtstack.taier.common.env.EnvironmentContext;
 import com.dtstack.taier.common.util.RegexUtils;
 import com.dtstack.taier.dao.domain.DevelopSelectSql;
 import com.dtstack.taier.dao.domain.ScheduleJob;
+import com.dtstack.taier.dao.domain.ScheduleJobExpand;
 import com.dtstack.taier.dao.domain.Task;
 import com.dtstack.taier.datasource.api.dto.source.ISourceDTO;
 import com.dtstack.taier.develop.datasource.convert.load.SourceLoaderService;
@@ -36,6 +39,7 @@ import com.dtstack.taier.develop.service.schedule.JobExpandService;
 import com.dtstack.taier.develop.service.schedule.JobService;
 import com.dtstack.taier.develop.sql.ParseResult;
 import com.dtstack.taier.develop.utils.develop.common.IDownload;
+import com.dtstack.taier.pluginapi.constrant.JobResultConstant;
 import com.dtstack.taier.pluginapi.enums.TaskStatus;
 import com.dtstack.taier.scheduler.service.ClusterService;
 import com.dtstack.taier.scheduler.service.ComponentService;
@@ -101,7 +105,16 @@ public abstract class JdbcTaskRunner implements ITaskRunner {
 
     @Override
     public ExecuteResultVO selectData(Task task, DevelopSelectSql selectSql, Long tenantId, Long userId, Boolean isRoot, Integer taskType) throws Exception {
-        return null;
+        ExecuteResultVO<Object> result = new ExecuteResultVO<>(selectSql.getJobId());
+        result.setStatus(getSchedulerStatus(selectSql));
+        ScheduleJobExpand jobExpand = jobExpandService.selectOneByJobId(selectSql.getJobId());
+        JSONObject extraInfo = jobExpand == null ? null : JSONObject.parseObject(jobExpand.getJobExtraInfo());
+        JSONArray rows = extraInfo == null ? null : extraInfo.getJSONArray(JobResultConstant.SQL_PREVIEW_ROWS);
+        if (rows != null) {
+            result.setResult(rows);
+            result.setSqlText(selectSql.getSqlText());
+        }
+        return result;
     }
 
     @Override

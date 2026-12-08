@@ -69,11 +69,14 @@ export function runTask(current: molecule.model.IEditorGroup) {
             current: data?.find((item) => item.id === ID_COLLECTIONS.OUTPUT_LOG_ID),
         });
 
+        const chainParams = currentTabData.chainParams;
+        const hasChainParams = !!chainParams && !/^\[\s*\]$/.test(chainParams.trim());
         if (currentTabData.taskType === TASK_TYPE_ENUM.SYNC) {
             const params: any = {
                 taskId: currentTabData.id,
                 name: currentTabData.name,
                 taskParams: currentTabData.taskParams,
+                ...(chainParams ? { chainParams } : {}),
             };
             executeService.execDataSync(currentTabData.id, params);
         } else {
@@ -82,6 +85,7 @@ export function runTask(current: molecule.model.IEditorGroup) {
                 // 是否为单 session 模式, 为 true 时，支持batchSession 时，则支持批量SQL，false 则相反
                 singleSession: false,
                 taskParams: currentTabData.taskParams,
+                ...(hasChainParams ? { chainParams } : {}),
             };
 
             const value = currentTabData.value || '';
@@ -113,7 +117,8 @@ export function runTask(current: molecule.model.IEditorGroup) {
                 sqls.push(value);
             }
 
-            executeService.execSql(currentTabData.id, currentTabData, params, sqls).then(() => {
+            const statements = hasChainParams && sqls.length > 0 ? [sqls.join(';\n')] : sqls;
+            executeService.execSql(currentTabData.id, currentTabData, params, statements).then(() => {
                 const { results } = taskResultService.getState();
                 let nextActivePanel: string | null = null;
                 Object.entries(results).forEach(([key, values]) => {

@@ -323,4 +323,13 @@ public class ParamAction {
 	public void setQueueName(String queueName) {
 		this.queueName = queueName;
 	}
+    private Boolean chainOutput;
+
+    public Boolean getChainOutput() {
+        return chainOutput;
+    }
+
+    public void setChainOutput(Boolean chainOutput) {
+        this.chainOutput = chainOutput;
+    }
 }

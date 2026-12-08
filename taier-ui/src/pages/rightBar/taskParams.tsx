@@ -22,8 +22,11 @@ import { Collapse, Form, Input, Tooltip } from 'antd';
 
 import { formItemLayout, PARAMS_ENUM } from '@/constant';
 import type { IOfflineTaskProps } from '@/interface';
+import { taskParamsService } from '@/services';
 import type { IRightBarComponentProps } from '@/services/rightBarService';
+import { getChainInputNames } from '@/services/taskParamsService';
 import HelpDoc from '../../components/helpDoc';
+import ChainParams from './chainParams';
 import './taskParams.scss';
 
 const FormItem = Form.Item;
@@ -75,14 +78,15 @@ export default function TaskParams({ current }: IRightBarComponentProps) {
     }, [current?.tab?.data?.taskVariables]);
 
     const customParams = useMemo(() => {
+        const inputNames = getChainInputNames(current?.tab?.data?.chainParams);
         return (
             (current?.tab?.data as IOfflineTaskProps | undefined)?.taskVariables?.filter(
-                (p) => p.type === PARAMS_ENUM.CUSTOM
+                (p) => p.type === PARAMS_ENUM.CUSTOM && !inputNames.has(p.paramName)
             ) || []
         );
-    }, [current?.tab?.data?.taskVariables]);
+    }, [current?.tab?.data?.taskVariables, current?.tab?.data?.chainParams]);
 
-    const tabData = current!.tab!.data!;
+    const tabData = current!.tab!.data as IOfflineTaskProps;
 
     return (
         <molecule.component.Scrollbar>
@@ -137,6 +141,7 @@ export default function TaskParams({ current }: IRightBarComponentProps) {
                                       {...formItemLayout}
                                       label={param.paramName}
                                       name={param.paramName}
+                                      preserve={false}
                                       rules={[
                                           {
                                               pattern: paramsRegPattern,
@@ -149,6 +154,22 @@ export default function TaskParams({ current }: IRightBarComponentProps) {
                                   </FormItem>
                               ))
                             : renderNothing('无自定义参数')}
+                    </Panel>
+                    <Panel key="chain" header="上下游参数配置">
+                        <ChainParams
+                            key={tabData.id}
+                            task={tabData}
+                            onChange={(chainParams) => {
+                                const nextTask = { ...tabData, chainParams };
+                                molecule.editor.updateTab({
+                                    ...current!.tab!,
+                                    data: {
+                                        ...nextTask,
+                                        taskVariables: taskParamsService.getTaskVariables(nextTask),
+                                    },
+                                });
+                            }}
+                        />
                     </Panel>
                 </Collapse>
             </Form>

@@ -55,7 +55,8 @@ public class DevelopJobController {
 
             @Override
             protected DevelopStartSyncResultVO process() throws TaierDefineException {
-                return batchJobService.startSyncImmediately(vo.getTaskId(), vo.getUserId(), vo.getIsRoot(), vo.getTenantId());
+                return batchJobService.startSyncImmediately(
+                        vo.getTaskId(), vo.getUserId(), vo.getIsRoot(), vo.getTenantId(), vo.getChainParams());
             }
         }.execute();
     }
@@ -92,7 +93,8 @@ public class DevelopJobController {
         return new APITemplate<DevelopExecuteResultVO>() {
             @Override
             protected DevelopExecuteResultVO process() throws TaierDefineException {
-                ExecuteResultVO executeResultVO = batchJobService.startSqlImmediately(vo.getUserId(), vo.getTenantId(), vo.getTaskId(), vo.getSql(), vo.getTaskVariables());
+                ExecuteResultVO executeResultVO = batchJobService.startSqlImmediately(
+                        vo.getUserId(), vo.getTenantId(), vo.getTaskId(), vo.getSql(), vo.getTaskVariables(), vo.getChainParams());
                 return DevelopJobMapstructTransfer.INSTANCE.executeResultVOToDevelopExecuteResultVO(executeResultVO);
             }
         }.execute();

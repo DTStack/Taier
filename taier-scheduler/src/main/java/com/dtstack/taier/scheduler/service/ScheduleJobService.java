@@ -104,6 +104,9 @@ public class ScheduleJobService extends ServiceImpl<ScheduleJobMapper, ScheduleJ
     @Autowired
     private List<ScheduleJobDistributeStrategy> distributeStrategies;
 
+    @Autowired
+    private ScheduleChainParamService scheduleChainParamService;
+
     /**
      * 开始运行实例
      *
@@ -355,6 +358,14 @@ public class ScheduleJobService extends ServiceImpl<ScheduleJobMapper, ScheduleJ
         return 0;
     }
 
+    @Transactional(rollbackFor = Exception.class)
+    public void updateChainJobStatusAndExecTime(String jobId, Integer status) {
+        Integer updated = updateJobStatusAndExecTime(jobId, status);
+        if (updated != null && updated > 0) {
+            scheduleChainParamService.complete(jobId, status);
+        }
+    }
+
     /**
      * 查询实例状态
      *
@@ -495,7 +506,15 @@ public class ScheduleJobService extends ServiceImpl<ScheduleJobMapper, ScheduleJ
      */
     @Transactional(rollbackFor = Exception.class)
     public void jobFail(String jobId, Integer status, String generateErrorMsg) {
+        jobFail(jobId, status, generateErrorMsg, false);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void jobFail(String jobId, Integer status, String generateErrorMsg, boolean chainOutput) {
         updateStatus(jobId, status);
+        if (chainOutput) {
+            scheduleChainParamService.complete(jobId, status);
+        }
         updateExpandByJobId(jobId, null, generateErrorMsg);
     }
 

@@ -58,6 +58,17 @@ public class Task {
      */
     private String taskParams;
 
+    /** 上下游输入和输出参数配置，使用 JSON 数组字符串。 */
+    private String chainParams;
+
+    public String getChainParams() {
+        return chainParams;
+    }
+
+    public void setChainParams(String chainParams) {
+        this.chainParams = chainParams;
+    }
+
     /**
      * 执行参数
      */

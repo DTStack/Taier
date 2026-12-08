@@ -19,6 +19,7 @@
 package com.dtstack.taier.scheduler.dto.schedule;
 
 import com.dtstack.taier.dao.domain.ScheduleTaskShade;
+import com.dtstack.taier.dao.domain.ScheduleTaskChainParam;
 
 import java.util.List;
 
@@ -29,6 +30,15 @@ import java.util.List;
  * @Description:
  */
 public class SavaTaskDTO {
+    private List<ScheduleTaskChainParam> chainParams;
+
+    public List<ScheduleTaskChainParam> getChainParams() {
+        return chainParams;
+    }
+
+    public void setChainParams(List<ScheduleTaskChainParam> chainParams) {
+        this.chainParams = chainParams;
+    }
 
     /**
      * 任务

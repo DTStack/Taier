@@ -37,6 +37,7 @@ import org.apache.commons.math3.util.Pair;
 
 import java.io.Closeable;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -221,12 +222,44 @@ public class DorisRestfulClient implements Closeable {
             bodyObject.put("stmt", sqlQueryDTO.getSql());
             Response result = httpClient.post(bodyObject.toJSONString(), null, null);
             AssertUtils.isTrue(result, 0);
+            if (sqlQueryDTO.getPreviewRows() != null) {
+                collectPreview(result.getContent(), sqlQueryDTO);
+            }
             return true;
         } catch (IOException e) {
             throw new SourceException(e.getMessage(), e);
         }
     }
 
+    private void collectPreview(String content, SqlQueryDTO query) {
+        JSONObject response = JSONObject.parseObject(content);
+        JSONArray metadata = (JSONArray) JSONPath.eval(response, META_JSON_PATH);
+        if (metadata == null || metadata.isEmpty()) {
+            return;
+        }
+        List<String> columns = metadata.stream()
+                .map(column -> ((JSONObject) column).getString("name")).collect(Collectors.toList());
+        List<List<String>> rows = query.getPreviewRows();
+        rows.add(columns);
+        JSONArray data = (JSONArray) JSONPath.eval(response, DATA_JSON_PATH);
+        if (data == null) {
+            return;
+        }
+        long bytes = 0;
+        for (int index = 0; index < Math.min(data.size(), query.getLimit()); index++) {
+            JSONArray values = data.getJSONArray(index);
+            List<String> row = new ArrayList<>(columns.size());
+            for (int column = 0; column < columns.size(); column++) {
+                String value = values.getString(column);
+                bytes += value == null ? 4 : value.getBytes(StandardCharsets.UTF_8).length + 3L;
+                if (bytes > 2 * 1024 * 1024) {
+                    return;
+                }
+                row.add(value);
+            }
+            rows.add(row);
+        }
+    }
 
     public String getTableMetaComment(DorisRestfulSourceDTO sourceDTO, SqlQueryDTO sqlQueryDTO) {
         String cluster = StringUtils.isEmpty(sourceDTO.getCluster()) ? DEFAULT_CLUSTER : sourceDTO.getCluster();

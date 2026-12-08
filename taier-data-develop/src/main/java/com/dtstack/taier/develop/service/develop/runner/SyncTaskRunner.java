@@ -171,7 +171,7 @@ public class SyncTaskRunner implements ITaskRunner {
         // 向导模式根据job中的sourceId填充数据源信息，保证每次运行取到最新的连接信息
         job = datasourceService.setJobDataSourceInfo(job, tenantId, syncJob.getIntValue("createModel"));
 
-        developTaskParamService.checkParams(developTaskParamService.checkSyncJobParams(job), taskParamsToReplace);
+        developTaskParamService.checkSyncParams(developTaskParamService.checkSyncJobParams(job), taskParamsToReplace, task.getChainParams());
 
         JSONObject confProp = new JSONObject();
         taskDirtyDataManageService.buildTaskDirtyDataManageArgs(task.getTaskType(), task.getId(), confProp);

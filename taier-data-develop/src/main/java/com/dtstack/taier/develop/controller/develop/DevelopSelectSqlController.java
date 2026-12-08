@@ -19,6 +19,7 @@
 package com.dtstack.taier.develop.controller.develop;
 
 import com.dtstack.taier.common.env.EnvironmentContext;
+import com.dtstack.taier.common.enums.EScheduleJobType;
 import com.dtstack.taier.common.exception.TaierDefineException;
 import com.dtstack.taier.common.lang.coc.APITemplate;
 import com.dtstack.taier.common.lang.web.R;
@@ -28,6 +29,7 @@ import com.dtstack.taier.dao.domain.Task;
 import com.dtstack.taier.develop.dto.devlop.ExecuteResultVO;
 import com.dtstack.taier.develop.service.develop.ITaskRunner;
 import com.dtstack.taier.develop.service.develop.TaskConfiguration;
+import com.dtstack.taier.develop.service.develop.runner.HiveSQLTaskRunner;
 import com.dtstack.taier.develop.service.develop.impl.DevelopSelectSqlService;
 import com.dtstack.taier.develop.service.develop.impl.DevelopTaskService;
 import com.dtstack.taier.develop.service.develop.runner.ScriptTaskRunner;
@@ -59,6 +61,9 @@ public class DevelopSelectSqlController {
     private TaskConfiguration taskConfiguration;
 
     @Autowired
+    private HiveSQLTaskRunner hiveSQLTaskRunner;
+
+    @Autowired
     private DevelopSelectSqlService developSelectSqlService;
 
     @Autowired
@@ -80,7 +85,10 @@ public class DevelopSelectSqlController {
             @Override
             protected ExecuteResultVO process() {
                 return getEmptyOrRunnerResult(sqlVO, (selectSql -> {
-                    ITaskRunner taskRunner = taskConfiguration.get(selectSql.getTaskType());
+                    String tableName = selectSql.getTempTableName();
+                    boolean chainHiveResult = EScheduleJobType.HIVE_SQL.getType().equals(selectSql.getTaskType())
+                            && tableName != null && tableName.startsWith(HiveSQLTaskRunner.CHAIN_TEMP_TABLE_PREFIX);
+                    ITaskRunner taskRunner = chainHiveResult ? hiveSQLTaskRunner : taskConfiguration.get(selectSql.getTaskType());
                     Task task = developTaskService.getOneWithError(sqlVO.getTaskId());
                     try {
                         return taskRunner.selectData(task, selectSql, task.getTenantId(), sqlVO.getUserId(), sqlVO.getIsRoot(), selectSql.getTaskType());

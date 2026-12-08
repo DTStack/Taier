@@ -19,6 +19,9 @@
 package com.dtstack.taier.develop.service.develop.runner;
 
 import com.dtstack.taier.common.enums.EScheduleJobType;
+import com.dtstack.taier.dao.domain.Task;
+import com.dtstack.taier.develop.dto.devlop.BuildSqlVO;
+import com.dtstack.taier.develop.sql.ParseResult;
 import com.google.common.collect.Lists;
 
 import java.util.List;
@@ -29,6 +32,12 @@ import java.util.List;
  */
 @org.springframework.stereotype.Component
 public class HiveSQLTaskRunner extends HadoopJdbcTaskRunner {
+
+    public static final String CHAIN_TEMP_TABLE_PREFIX = "select_sql_chain_hive_";
+
+    public BuildSqlVO buildChainSql(ParseResult parseResult, Long userId, Task task) {
+        return buildSql(parseResult, userId, task, CHAIN_TEMP_TABLE_PREFIX);
+    }
 
     @Override
     public List<EScheduleJobType> support() {

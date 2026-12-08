@@ -57,6 +57,7 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.sql.CallableStatement;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
@@ -166,6 +167,13 @@ public abstract class AbsRdbmsClient implements IClient {
 
     @Override
     public Boolean executeBatchQuery(ISourceDTO source, SqlQueryDTO queryDTO) {
+        executeBatchQuery(source, queryDTO, Collections.emptyMap());
+        return true;
+    }
+
+    @Override
+    public Map<String, List<List<String>>> executeBatchQuery(ISourceDTO source, SqlQueryDTO queryDTO,
+                                                            Map<String, String> outputSql) {
         //是否为存储过程
         String sql = queryDTO.getSql();
         if (StringUtils.isBlank(sql)) {
@@ -182,14 +190,15 @@ public abstract class AbsRdbmsClient implements IClient {
             }
             sb.append(connFactory.getCreateProcTail());
             queryDTO.setSql(sb.toString());
-            return executeProc(source, queryDTO, procName);
+            return executeProc(source, queryDTO, procName, outputSql);
         } else {
             List<String> sqlList = connFactory.buildSqlList(queryDTO);
-            return executeWithTransaction(source, sqlList);
+            return executeWithTransaction(source, sqlList, outputSql, queryDTO);
         }
     }
 
-    private boolean executeProc(ISourceDTO source, SqlQueryDTO queryDTO, String procName) {
+    private Map<String, List<List<String>>> executeProc(ISourceDTO source, SqlQueryDTO queryDTO, String procName,
+                                                       Map<String, String> outputSql) {
         Connection conn = null;
         Statement procStmt = null;
         CallableStatement callStmt = null;
@@ -202,8 +211,11 @@ public abstract class AbsRdbmsClient implements IClient {
             //调用存储过程
             String procCall = connFactory.getCallProc(procName);
             callStmt = conn.prepareCall(procCall);
-            callStmt.execute();
-            return true;
+            boolean hasResult = callStmt.execute();
+            if (hasResult && queryDTO.getPreviewRows() != null) {
+                collectPreview(callStmt, queryDTO);
+            }
+            return executeOutputSql(conn, outputSql);
         } catch (Exception e) {
             log.error("execute sql error ", e);
             throw new SourceException(String.format("execute sql error: %s", e.getMessage()), e);
@@ -226,7 +238,8 @@ public abstract class AbsRdbmsClient implements IClient {
         }
     }
 
-    private boolean executeWithTransaction(ISourceDTO source, List<String> sqlList) {
+    private Map<String, List<List<String>>> executeWithTransaction(ISourceDTO source, List<String> sqlList,
+                                                                   Map<String, String> outputQueries, SqlQueryDTO queryDTO) {
         Connection conn = null;
         Statement statement = null;
 
@@ -239,7 +252,9 @@ public abstract class AbsRdbmsClient implements IClient {
 
             for (int i = 0; i < sqlList.size(); i++) {
                 String sql = sqlList.get(i);
+                boolean preview = i == sqlList.size() - 1 && queryDTO.getPreviewRows() != null;
                 boolean skipExec = DBUtil.isSelectSql(sql)
+                        && !preview
                         && !connFactory.supportSelectSql()
                         && !DBUtil.isSelectFunctionSql(sql);
                 if (skipExec) {
@@ -274,13 +289,17 @@ public abstract class AbsRdbmsClient implements IClient {
                 }
 
                 long sqlStart = System.currentTimeMillis();
-                statement.execute(sqlList.get(i));
+                boolean hasResult = statement.execute(sql);
+                if (hasResult && preview) {
+                    collectPreview(statement, queryDTO);
+                }
                 log.info("exe {} line success,cost={} ms", i + 1, System.currentTimeMillis() - sqlStart);
             }
+            Map<String, List<List<String>>> outputs = executeOutputSql(conn, outputQueries);
             if (connFactory.supportTransaction()) {
                 conn.commit();
             }
-            return true;
+            return outputs;
         } catch (Exception e) {
             log.error("exe error , ex= ", e);
             if (connFactory.supportTransaction()) {
@@ -296,6 +315,68 @@ public abstract class AbsRdbmsClient implements IClient {
         } finally {
             DBUtil.closeDBResources(null, statement, conn);
         }
+    }
+
+    private void collectPreview(Statement statement, SqlQueryDTO queryDTO) throws SQLException {
+        try (ResultSet resultSet = statement.getResultSet()) {
+            ResultSetMetaData metadata = resultSet.getMetaData();
+            int columnCount = metadata.getColumnCount();
+            List<String> columns = new ArrayList<>(columnCount);
+            for (int column = 1; column <= columnCount; column++) {
+                columns.add(metadata.getColumnLabel(column));
+            }
+            List<List<String>> rows = queryDTO.getPreviewRows();
+            rows.add(columns);
+            long bytes = 0;
+            while (rows.size() <= queryDTO.getLimit() && resultSet.next()) {
+                List<String> row = new ArrayList<>(columnCount);
+                for (int column = 1; column <= columnCount; column++) {
+                    String value = resultSet.getString(column);
+                    bytes += value == null ? 4 : value.getBytes(StandardCharsets.UTF_8).length + 3L;
+                    if (bytes > 2 * 1024 * 1024) {
+                        return;
+                    }
+                    row.add(value);
+                }
+                rows.add(row);
+            }
+        }
+    }
+
+    private Map<String, List<List<String>>> executeOutputSql(Connection conn, Map<String, String> outputSql)
+            throws SQLException {
+        if (outputSql.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<String, List<List<String>>> outputs = new HashMap<>();
+        long bytes = 0;
+        try (Statement statement = conn.createStatement()) {
+            statement.setMaxRows(1000);
+            for (Map.Entry<String, String> output : outputSql.entrySet()) {
+                List<List<String>> rows = new ArrayList<>();
+                try (ResultSet result = statement.executeQuery(output.getValue())) {
+                    int columnCount = result.getMetaData().getColumnCount();
+                    while (result.next()) {
+                        List<String> row = new ArrayList<>(columnCount);
+                        for (int column = 1; column <= columnCount; column++) {
+                            String value = result.getString(column);
+                            if (value != null) {
+                                bytes += value.getBytes(StandardCharsets.UTF_8).length;
+                            }
+                            if (bytes > 2 * 1024 * 1024) {
+                                throw new SourceException("计算型输出参数结果超过 2 MiB：" + output.getKey());
+                            }
+                            row.add(value);
+                        }
+                        rows.add(row);
+                    }
+                } catch (SQLException e) {
+                    throw new SourceException("计算型输出参数 SQL 执行失败：" + output.getKey(), e);
+                }
+                outputs.put(output.getKey(), rows);
+            }
+        }
+        return outputs;
     }
 
     protected void writeSchemaFile(ISourceDTO source, String schema, String outputDir) {

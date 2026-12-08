@@ -76,6 +76,12 @@ public interface IClient extends Client {
      */
     Boolean executeBatchQuery(ISourceDTO source, SqlQueryDTO queryDTO);
 
+    /** 在同一连接中执行主 SQL 和具名输出查询，结果只包含数据行。 */
+    default Map<String, List<List<String>>> executeBatchQuery(ISourceDTO source, SqlQueryDTO queryDTO,
+                                                             Map<String, String> outputSql) {
+        throw new UnsupportedOperationException("当前数据源不支持 SQL 计算型输出参数");
+    }
+
     /**
      * 多条 sql 一起执行, 返回多结果集
      * <p>sqlMultiDTOList: 多条 sql 集合 {@link SqlQueryDTO#setSqlMultiDTOList}
