@@ -395,6 +395,10 @@ export default {
         // 获取任务子节点
         return http.post<T>(req.GET_TASK_CHILDREN, params);
     },
+    getConditionBranchDownStream<T = any>(params: any) {
+        // 获取条件分支下游一层候选
+        return http.post<T>(req.GET_CONDITION_BRANCH_DOWN_STREAM, params);
+    },
     getRootWorkflowTask<T = any>(params: any) {
         return http.post<T>(req.GET_ROOT_WORKFLOW_TASK, params);
     },

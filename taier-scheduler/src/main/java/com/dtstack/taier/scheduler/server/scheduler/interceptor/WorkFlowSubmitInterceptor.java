@@ -88,6 +88,11 @@ public class WorkFlowSubmitInterceptor extends SubmitInterceptorAdapter {
                 if (TaskStatus.FROZEN_STATUS.contains(status) || TaskStatus.STOP_STATUS.contains(status)) {
                     if (!TaskStatus.FAILED.getStatus().equals(bottleStatus) && !TaskStatus.SUBMITFAILD.getStatus().equals(bottleStatus) && !TaskStatus.PARENTFAILED.getStatus().equals(bottleStatus)) {
                         if (TaskStatus.AUTOCANCELED.getStatus().equals(status)) {
+                            // 忽略条件分支未命中导致的自动取消，不影响工作流最终状态
+                            if (scheduleJobService.isAutoCancelByCondition(scheduleJob)) {
+                                canRemove = true;
+                                continue;
+                            }
                             bottleStatus = TaskStatus.AUTOCANCELED.getStatus();
                         } else {
                             bottleStatus = TaskStatus.CANCELED.getStatus();

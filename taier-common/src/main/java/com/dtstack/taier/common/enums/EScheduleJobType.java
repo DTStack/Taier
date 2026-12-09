@@ -119,6 +119,11 @@ public enum EScheduleJobType {
     DATAX(26,"DataX", EJobType.PYTHON.getType(),14, EComponentType.DATAX, EComputeType.BATCH, EJobClientType.WORKER_PLUGIN),
 
     ORACLE_SQL(27, "OracleSQL", EJobType.SQL.getType(), 4, null, EComputeType.BATCH, EJobClientType.DATASOURCE_PLUGIN),
+
+    /**
+     * 条件分支
+     */
+    CONDITION_BRANCH(100, "条件分支", -1, 17, null, EComputeType.BATCH, EJobClientType.WORKER_PLUGIN),
     ;
 
     private final Integer type;

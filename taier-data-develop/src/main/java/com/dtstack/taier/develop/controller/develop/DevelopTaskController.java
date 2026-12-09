@@ -45,6 +45,7 @@ import com.dtstack.taier.develop.vo.develop.query.DevelopTaskNameCheckVO;
 import com.dtstack.taier.develop.vo.develop.query.DevelopTaskParsingFTPFileParamVO;
 import com.dtstack.taier.develop.vo.develop.query.DevelopTaskPublishTaskVO;
 import com.dtstack.taier.develop.vo.develop.query.DevelopTaskResourceParamVO;
+import com.dtstack.taier.develop.vo.develop.result.ConditionDownStreamVO;
 import com.dtstack.taier.develop.vo.develop.result.DevelopAllProductGlobalReturnVO;
 import com.dtstack.taier.develop.vo.develop.result.DevelopGetChildTasksResultVO;
 import com.dtstack.taier.develop.vo.develop.result.DevelopSysParameterResultVO;
@@ -150,6 +151,17 @@ public class DevelopTaskController {
             @Override
             protected List<DevelopGetChildTasksResultVO> process() {
                 return TaskMapstructTransfer.INSTANCE.notDeleteTaskVOsToDevelopGetChildTasksResultVOs(developTaskService.getChildTasks(tasksVO.getTaskId()));
+            }
+        }.execute();
+    }
+
+    @PostMapping(value = "getConditionBranchDownStream")
+    @ApiOperation("获取条件分支下游一层候选")
+    public R<List<ConditionDownStreamVO>> getConditionBranchDownStream(@RequestBody DevelopTaskGetChildTasksVO tasksVO) {
+        return new APITemplate<List<ConditionDownStreamVO>>() {
+            @Override
+            protected List<ConditionDownStreamVO> process() {
+                return developTaskService.getConditionBranchDownStream(tasksVO.getTaskId());
             }
         }.execute();
     }

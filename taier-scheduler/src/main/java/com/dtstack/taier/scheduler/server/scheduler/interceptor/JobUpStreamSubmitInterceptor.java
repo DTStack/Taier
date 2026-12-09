@@ -29,6 +29,7 @@ import com.dtstack.taier.scheduler.enums.RelyType;
 import com.dtstack.taier.scheduler.server.ScheduleJobDetails;
 import com.dtstack.taier.scheduler.service.ScheduleJobService;
 import org.apache.commons.collections.CollectionUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -126,6 +127,19 @@ public class JobUpStreamSubmitInterceptor extends SubmitInterceptorAdapter {
                     if (TaskStatus.CANCELED.getStatus().equals(status)
                             || TaskStatus.KILLED.getStatus().equals(status)
                             || TaskStatus.AUTOCANCELED.getStatus().equals(status)) {
+                        // 同一工作流的父任务因条件分支未命中自动取消，子节点也自动取消
+                        if (TaskStatus.AUTOCANCELED.getStatus().equals(status)
+                                && StringUtils.isNotBlank(parentScheduleJob.getFlowJobId())
+                                && !"0".equals(parentScheduleJob.getFlowJobId())
+                                && parentScheduleJob.getFlowJobId().equals(scheduleJob.getFlowJobId())
+                                && scheduleJobService.isAutoCancelByCondition(parentScheduleJob)) {
+                            scheduleJobService.updateStatusAndLogInfoById(scheduleJob.getJobId(),
+                                    TaskStatus.AUTOCANCELED.getStatus(),
+                                    String.format(JobCheckStatus.CONDITION_PARENT_JOB_AUTO_CANCELED.getMsg()
+                                                    + ", 父实例名称:%s,jobId:%s",
+                                            parentScheduleJob.getJobName(), parentScheduleJob.getJobId()));
+                            return Boolean.FALSE;
+                        }
                         scheduleJobService.updateStatusAndLogInfoById(scheduleJob.getJobId(),
                                 TaskStatus.KILLED.getStatus(),
                                 String.format(JobCheckStatus.DEPENDENCY_JOB_CANCELED.getMsg(),

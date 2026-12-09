@@ -82,6 +82,7 @@ import com.dtstack.taier.develop.utils.develop.sync.format.ColumnType;
 import com.dtstack.taier.develop.vo.develop.query.AllProductGlobalSearchVO;
 import com.dtstack.taier.develop.vo.develop.query.DevelopTaskParsingFTPFileParamVO;
 import com.dtstack.taier.develop.vo.develop.query.TaskDirtyDataManageVO;
+import com.dtstack.taier.develop.vo.develop.result.ConditionDownStreamVO;
 import com.dtstack.taier.develop.vo.develop.result.DevelopAllProductGlobalReturnVO;
 import com.dtstack.taier.develop.vo.develop.result.DevelopTaskGetComponentVersionResultVO;
 import com.dtstack.taier.develop.vo.develop.result.DevelopTaskTypeVO;
@@ -1028,6 +1029,36 @@ public class DevelopTaskService extends ServiceImpl<DevelopTaskMapper, Task> {
                     deleteVO.setName(taskShade.getName());
                     return deleteVO;
                 }).collect(Collectors.toList());
+    }
+
+    /**
+     * 获取条件分支任务的下游一层候选（读开发态依赖关系，保存即可选）
+     *
+     * @param taskId 条件分支任务 id
+     * @return 下游一层任务
+     */
+    public List<ConditionDownStreamVO> getConditionBranchDownStream(Long taskId) {
+        if (taskId == null) {
+            return Lists.newArrayList();
+        }
+        List<DevelopTaskTask> relations = developTaskTaskService.lambdaQuery()
+                .eq(DevelopTaskTask::getParentTaskId, taskId)
+                .eq(DevelopTaskTask::getIsDeleted, Deleted.NORMAL.getStatus())
+                .list();
+        if (CollectionUtils.isEmpty(relations)) {
+            return Lists.newArrayList();
+        }
+        List<Long> childTaskIds = relations.stream()
+                .map(DevelopTaskTask::getTaskId)
+                .collect(Collectors.toList());
+        List<Task> childTasks = this.listByIds(childTaskIds);
+        return childTasks.stream().map(task -> {
+            ConditionDownStreamVO vo = new ConditionDownStreamVO();
+            vo.setTaskId(task.getId());
+            vo.setTaskName(task.getName());
+            vo.setTaskType(task.getTaskType());
+            return vo;
+        }).collect(Collectors.toList());
     }
 
     /**

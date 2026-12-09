@@ -293,7 +293,8 @@ public class ScheduleActionService {
         } else if (EScheduleJobType.SYNC.getType().equals(task.getTaskType())) {
             pipeline = syncOperatorPipeline;
         } else if (EScheduleJobType.WORK_FLOW.getType().equals(task.getTaskType())
-                || EScheduleJobType.VIRTUAL.getType().equals(task.getTaskType())) {
+                || EScheduleJobType.VIRTUAL.getType().equals(task.getTaskType())
+                || EScheduleJobType.CONDITION_BRANCH.getType().equals(task.getTaskType())) {
             pipeline = unnecessaryPreprocessJobPipeline;
         } else if (EScheduleJobType.PYTHON.getType().equals(task.getTaskType())
                 || EScheduleJobType.SHELL.getType().equals(task.getTaskType())) {
