@@ -21,13 +21,17 @@ package com.dtstack.taier.scheduler.server.pipeline.operator;
 
 import com.dtstack.taier.common.enums.EScheduleJobType;
 import com.dtstack.taier.dao.domain.ScheduleJob;
+import com.dtstack.taier.dao.domain.ScheduleTaskShade;
+import com.dtstack.taier.dao.dto.ScheduleTaskParamShade;
 import com.dtstack.taier.pluginapi.enums.TaskStatus;
+import com.dtstack.taier.scheduler.server.condition.ConditionBranchJobStartTrigger;
 import com.dtstack.taier.scheduler.server.pipeline.IPipeline;
 import com.dtstack.taier.scheduler.service.ScheduleJobService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.sql.Timestamp;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
@@ -36,6 +40,9 @@ public class UnnecessaryPreprocessJobPipeline extends IPipeline.AbstractPipeline
 
     @Autowired
     public ScheduleJobService scheduleJobService;
+
+    @Autowired
+    private ConditionBranchJobStartTrigger conditionBranchJobStartTrigger;
 
     public UnnecessaryPreprocessJobPipeline() {
         super(null);
@@ -77,11 +84,24 @@ public class UnnecessaryPreprocessJobPipeline extends IPipeline.AbstractPipeline
     @Override
     public void pipeline(Map<String, Object> actionParam, Map<String, Object> pipelineParam) throws Exception {
         ScheduleJob job = (ScheduleJob) pipelineParam.get(AbstractPipeline.scheduleJobKey);
+        if (EScheduleJobType.CONDITION_BRANCH.getType().equals(job.getTaskType())) {
+            // 条件分支：在此完成分支判定、下游跳过与自身收尾
+            @SuppressWarnings("unchecked")
+            List<ScheduleTaskParamShade> params =
+                    (List<ScheduleTaskParamShade>) pipelineParam.get(AbstractPipeline.taskParamsToReplaceKey);
+            ScheduleTaskShade taskShade = (ScheduleTaskShade) pipelineParam.get(AbstractPipeline.taskShadeKey);
+            String sql = taskShade != null ? taskShade.getSqlText() : (String) actionParam.get("sqlText");
+            String replaced = conditionBranchJobStartTrigger.readyForTaskStartTrigger(sql, params, job.getCycTime());
+            conditionBranchJobStartTrigger.handleConditionTask(replaced, job.getJobId());
+            return;
+        }
         boolean preprocess = preprocess(job);
         LOGGER.info("process {} result {}", job.getJobId(), preprocess);
     }
 
     public boolean isMatch(Integer taskType) {
-        return EScheduleJobType.WORK_FLOW.getVal().equals(taskType) || EScheduleJobType.VIRTUAL.getType().equals(taskType);
+        return EScheduleJobType.WORK_FLOW.getVal().equals(taskType)
+                || EScheduleJobType.VIRTUAL.getType().equals(taskType)
+                || EScheduleJobType.CONDITION_BRANCH.getType().equals(taskType);
     }
 }

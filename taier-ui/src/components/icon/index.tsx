@@ -362,6 +362,24 @@ export const WorkflowIcon = ({ style }: IConProps) => {
     );
 };
 
+export const ConditionBranchIcon = ({ style }: IConProps) => {
+    return (
+        <span title="条件分支" style={{ fontSize: 0, ...style }}>
+            <svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" className="icon" viewBox="0 0 1024 1024">
+                <path
+                    fill="currentColor"
+                    d="M512 96l224 224-224 224-224-224L512 96zm0 118.627L406.627 320 512 425.373 617.373 320 512 214.627z"
+                />
+                <path
+                    fill="currentColor"
+                    d="M160 640c0-17.673 14.327-32 32-32h200c17.673 0 32 14.327 32 32v192c0 17.673-14.327 32-32 32H192c-17.673 0-32-14.327-32-32V640zm64 32v128h128V672H224zM640 640c0-17.673 14.327-32 32-32h160c17.673 0 32 14.327 32 32v192c0 17.673-14.327 32-32 32H672c-17.673 0-32-14.327-32-32V640zm64 32v128h96V672h-96z"
+                />
+                <path fill="currentColor" d="M528 520h32v120h-32zM328 560h400v32H328z" />
+            </svg>
+        </span>
+    );
+};
+
 export const ShellIcon = ({ style }: IConProps) => {
     return (
         <span title="Shell" style={{ fontSize: 0, ...style }}>

@@ -711,8 +711,9 @@ public class DevelopServerLogService {
     public JSONObject getLogsByAppId(Long tenantId, Integer taskType, String jobId) {
         if (EScheduleJobType.SYNC.getVal().equals(taskType)
                 || EScheduleJobType.VIRTUAL.getVal().equals(taskType)
-                || EScheduleJobType.WORK_FLOW.getVal().equals(taskType)) {
-            throw new TaierDefineException("数据同步、虚节点、工作流的任务日志不支持下载");
+                || EScheduleJobType.WORK_FLOW.getVal().equals(taskType)
+                || EScheduleJobType.CONDITION_BRANCH.getVal().equals(taskType)) {
+            throw new TaierDefineException("数据同步、虚节点、工作流、条件分支的任务日志不支持下载");
         }
         final JSONObject result = new JSONObject(YarnAppLogType.values().length);
         for (final YarnAppLogType type : YarnAppLogType.values()) {
@@ -730,8 +731,9 @@ public class DevelopServerLogService {
     public DevelopServerLogByAppLogTypeResultVO getLogsByAppLogType(Long tenantId, Integer taskType, String jobId, String logType) {
         if (EScheduleJobType.SYNC.getVal().equals(taskType)
                 || EScheduleJobType.VIRTUAL.getVal().equals(taskType)
-                || EScheduleJobType.WORK_FLOW.getVal().equals(taskType)) {
-            throw new TaierDefineException("数据同步、虚节点、工作流的任务日志不支持下载");
+                || EScheduleJobType.WORK_FLOW.getVal().equals(taskType)
+                || EScheduleJobType.CONDITION_BRANCH.getVal().equals(taskType)) {
+            throw new TaierDefineException("数据同步、虚节点、工作流、条件分支的任务日志不支持下载");
         }
 
         if (YarnAppLogType.getType(logType) == null) {
