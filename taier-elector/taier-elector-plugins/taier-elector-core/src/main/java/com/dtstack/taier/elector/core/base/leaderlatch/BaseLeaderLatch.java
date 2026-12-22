@@ -171,26 +171,26 @@ public abstract class BaseLeaderLatch implements ILeaderLatch {
      * 成为follower节点时的处理逻辑
      */
     protected void becomeFollower() {
-        // 初次启动场景若是从节点，打印特殊日志
-        if (isFirstStart.compareAndSet(false, true)) {
-            log.info("[{}] latchPath={}, localAddress={} - Fist Becoming follower",
-                    getClass().getSimpleName(), latchPath, localAddress);
-            // 执行成为master节点的逻辑
-            doBecomeFollower();
-            // 通知监听器
-            fireLeaderEvent(false);
-            return;
-        }
+        // 核心状态转换：必须是 leader -> follower（isLeader true -> false）。
+        // 原实现误写为 compareAndSet(false, true)，导致降级时 isLeader 永远清不掉，
+        // 节点自认仍是 master，引发双主 / 不再接管等问题。
+        boolean wasLeader = isLeader.compareAndSet(true, false);
 
-        // 后续主节点切换为从节点情况
-        if (isLeader.compareAndSet(false, true)) {
-            log.info("[{}] latchPath={}, localAddress={} - Becoming follower",
+        // isFirstStart 仅用于区分“首次启动即为 follower”的日志，不参与状态转换。
+        // 原实现在该分支直接 return，会跳过 isLeader 清零，故此处与之解耦。
+        boolean firstStart = isFirstStart.compareAndSet(false, true);
+
+        if (wasLeader) {
+            log.info("[{}] latchPath={}, localAddress={} - Becoming follower from leader",
                     getClass().getSimpleName(), latchPath, localAddress);
-            // 执行成为master节点的逻辑
             doBecomeFollower();
-            // 通知监听器
             fireLeaderEvent(false);
-        }else {
+        } else if (firstStart) {
+            log.info("[{}] latchPath={}, localAddress={} - First becoming follower",
+                    getClass().getSimpleName(), latchPath, localAddress);
+            doBecomeFollower();
+            fireLeaderEvent(false);
+        } else {
             log.info("[{}] latchPath={}, localAddress={} - Already follower",
                     getClass().getSimpleName(), latchPath, localAddress);
         }
