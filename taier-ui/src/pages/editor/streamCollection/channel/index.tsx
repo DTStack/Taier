@@ -24,9 +24,9 @@ import { get } from 'lodash';
 
 import stream from '@/api';
 import { dirtySource, jobSpeedLimit, recordDirtyStream, writerChannel } from '@/components/helpDoc/docs';
-import { DATA_SOURCE_ENUM, FLINK_VERSIONS, formItemLayout } from '@/constant';
+import { DATA_SOURCE_ENUM, formItemLayout } from '@/constant';
 import { IDataSourceUsedInSyncProps } from '@/interface';
-import { isKafka } from '@/utils/is';
+import { isKafka, isNewFlinkSqlSyntax } from '@/utils/is';
 import { SettingMap, streamTaskActions, UnlimitedSpeed } from '../taskFunc';
 
 interface IProps extends FormProps {
@@ -124,7 +124,7 @@ class CollectionChannel extends React.Component<IProps, any> {
                     <Form.Item name="writerChannel" label="作业写入并发数" tooltip={writerChannel}>
                         <Select showSearch disabled={kafkaDataSequence} options={this.renderOptions(20)} />
                     </Form.Item>
-                    {componentVersion !== FLINK_VERSIONS.FLINK_1_12 && (
+                    {!isNewFlinkSqlSyntax(componentVersion) && (
                         <React.Fragment>
                             <Form.Item
                                 name="isSaveDirty"

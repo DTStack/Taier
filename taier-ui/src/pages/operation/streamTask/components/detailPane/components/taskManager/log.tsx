@@ -122,7 +122,7 @@ export default function TaskManagerLog({ data, taskDetail, toTaskDetail }: IProp
                 <div className="c-taskManage__log__downLoadLog">
                     当前Task Manager完整日志下载地址：
                     {logInfo?.downLoadLog ? (
-                        <a href={`taier/${logInfo.downLoadLog}`}>logDownload</a>
+                        <a href={logInfo.downLoadLog}>logDownload</a>
                     ) : (
                         <span>日志加载中...</span>
                     )}

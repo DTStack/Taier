@@ -50,7 +50,7 @@ import { taskRenderService } from '@/services';
 import { FormContext } from '@/services/rightBarService';
 import taskSaveService from '@/services/taskSaveService';
 import { getColumnsByColumnsText } from '@/utils';
-import { isAvro, isKafka, isShowTimeForOffsetReset } from '@/utils/is';
+import { isAvro, isKafka, isNewFlinkSqlSyntax, isShowTimeForOffsetReset } from '@/utils/is';
 import DataPreviewModal from '../../editor/streamCollection/source/dataPreviewModal';
 import { CustomParams } from '../customParams';
 import { NAME_FIELD } from '.';
@@ -327,9 +327,9 @@ export default function SourceForm({
                         </p>
                     </div>
                 }
-                name={[index, componentVersion !== FLINK_VERSIONS.FLINK_1_12 ? 'timeType' : 'timeTypeArr']}
+                name={[index, !isNewFlinkSqlSyntax(componentVersion) ? 'timeType' : 'timeTypeArr']}
             >
-                {componentVersion !== FLINK_VERSIONS.FLINK_1_12 ? (
+                {!isNewFlinkSqlSyntax(componentVersion) ? (
                     <Radio.Group className="right-select">
                         <Radio value={1}>ProcTime</Radio>
                         <Radio value={2}>EventTime</Radio>
@@ -345,7 +345,7 @@ export default function SourceForm({
             </FormItem>
             <FormItem noStyle dependencies={[[index, 'timeTypeArr']]}>
                 {({ getFieldValue }) =>
-                    componentVersion === FLINK_VERSIONS.FLINK_1_12 &&
+                    isNewFlinkSqlSyntax(componentVersion) &&
                     getFieldValue(NAME_FIELD)?.[index].timeTypeArr?.includes?.(SOURCE_TIME_TYPE.PROC_TIME) && (
                         <FormItem
                             label="ProcTime 名称"
@@ -370,9 +370,9 @@ export default function SourceForm({
                 ]}
             >
                 {({ getFieldValue }) =>
-                    ((componentVersion !== FLINK_VERSIONS.FLINK_1_12 &&
+                    ((!isNewFlinkSqlSyntax(componentVersion) &&
                         getFieldValue(NAME_FIELD)?.[index].timeType === SOURCE_TIME_TYPE.EVENT_TIME) ||
-                        (componentVersion === FLINK_VERSIONS.FLINK_1_12 &&
+                        (isNewFlinkSqlSyntax(componentVersion) &&
                             getFieldValue(NAME_FIELD)?.[index].timeTypeArr?.includes?.(
                                 SOURCE_TIME_TYPE.EVENT_TIME
                             ))) && (
@@ -408,7 +408,7 @@ export default function SourceForm({
                                         height: '32px',
                                     }}
                                     addonAfter={
-                                        componentVersion === FLINK_VERSIONS.FLINK_1_12 ? (
+                                        isNewFlinkSqlSyntax(componentVersion) ? (
                                             <Form.Item name={[index, 'offsetUnit']} noStyle initialValue="SECOND">
                                                 <Select className="right-select">
                                                     <Option value="SECOND">sec</Option>

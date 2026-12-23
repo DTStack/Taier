@@ -41,9 +41,9 @@ public interface ISqlParamEnum {
     String getFlink110();
 
     /**
-     * 获取 flink 1.12 版本参数
+     * 获取新语法版本参数
      *
-     * @return flink 1.12 版本参数
+     * @return 新语法版本参数
      */
     String getFlink112();
 }

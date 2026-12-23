@@ -18,8 +18,11 @@
 
 package com.dtstack.taier.develop.controller.console;
 
+import com.dtstack.taier.common.enums.EComponentType;
+import com.dtstack.taier.common.enums.EDeployType;
 import com.dtstack.taier.common.exception.TaierDefineException;
 import com.dtstack.taier.dao.dto.Resource;
+import com.dtstack.taier.develop.service.console.ConsoleComponentService;
 import com.google.common.collect.Lists;
 import org.junit.Assert;
 import org.junit.Rule;
@@ -32,12 +35,42 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.Collections;
 import java.util.List;
+
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 public class UploadControllerTest {
 
     @Rule
     public TemporaryFolder temporaryFolder = new TemporaryFolder();
+
+    @Test
+    public void testAddOrUpdateOnYarnVersionSuppliesDeployTypeIgnoringCase() {
+        ConsoleComponentService service = mock(ConsoleComponentService.class);
+        UploadController controller = new UploadController();
+        ReflectionTestUtils.setField(controller, "consoleComponentService", service);
+
+        controller.addOrUpdateComponent(Collections.emptyList(), Collections.emptyList(), 1L,
+                "{}", "1.17-ON-YARN", "", EComponentType.FLINK.getTypeCode(), "", "", false, true, null);
+
+        verify(service).addOrUpdateComponent(1L, "{}", Collections.emptyList(), "1.17-ON-YARN",
+                "", EComponentType.FLINK, EComponentType.HDFS.getTypeCode(), "", "", true, EDeployType.YARN.getType());
+    }
+
+    @Test
+    public void testAddOrUpdateStandaloneVersionSuppliesDeployTypeIgnoringCase() {
+        ConsoleComponentService service = mock(ConsoleComponentService.class);
+        UploadController controller = new UploadController();
+        ReflectionTestUtils.setField(controller, "consoleComponentService", service);
+
+        controller.addOrUpdateComponent(Collections.emptyList(), Collections.emptyList(), 1L,
+                "{}", "1.16-STANDALONE", "", EComponentType.FLINK.getTypeCode(), "", "", false, true, null);
+
+        verify(service).addOrUpdateComponent(1L, "{}", Collections.emptyList(), "1.16-STANDALONE",
+                "", EComponentType.FLINK, EComponentType.HDFS.getTypeCode(), "", "", true, EDeployType.STANDALONE.getType());
+    }
 
     @Test
     public void testGetResourcesFromFilesSaveFileUnderUploadDir() throws Exception {

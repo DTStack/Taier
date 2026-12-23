@@ -71,8 +71,8 @@ public class GuideTableParamsUtil {
         String[] columns = columnsText.split("\n");
         for (String column : columns) {
             if (StringUtils.isNotBlank(column)) {
-                if (FlinkVersion.FLINK_112.getVersion().equals(versionValue) && DataSourceType.HBASE.getVal().equals(dataSourceType)) {
-                    // 1. flink 1.12 2. 数据源为 hbase
+                if (FlinkVersion.useNewSqlSyntax(versionValue) && DataSourceType.HBASE.getVal().equals(dataSourceType)) {
+                    // 1. 新语法 2. 数据源为 hbase
                     JSONObject obj = new JSONObject();
                     obj.put("column", column);
                     list.add(obj);

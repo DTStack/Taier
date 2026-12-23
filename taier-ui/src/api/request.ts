@@ -119,7 +119,7 @@ export default {
     GET_TASK_LOGS: `${BASE_URI}/flink/getLogsByTaskId`, // 获取非运行中的实时任务日志
     GET_TASK_FAILOVER_LOG: `${BASE_URI}/flink/getFailoverLogsByTaskId`, // 获取任务告警日志
     GET_HISTORY_LOG: `${BASE_URI}/flink/getJobHistoryList`, // 获取历史日志
-    DOWNLOAD_HISTORY_LOG: `${BASE_URI}/download/streamDownload/downloadHistoryLog`, // 下载历史日志
+    DOWNLOAD_HISTORY_LOG: `${BASE_URI}/developDownload/downloadFlinkJobLog`, // 下载历史日志
     GET_TASK_METRICS: `${BASE_URI}/streamJobMetric/getTaskMetrics`, // 获取指标
     GET_METRIC_VALUES: `${BASE_URI}/streamJobMetric/values`, // 获取所有指标
     CHECK_SOURCE_STATUS: `${BASE_URI}/dataSource/manager/getDataSourceLinkStatus`, // 获取任务的异常数据源

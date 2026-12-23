@@ -106,7 +106,8 @@ public class ClassloaderManager extends AbstractManager {
             if (!pluginDirFile.exists()) {
                 throw new InitializeException(String.format("plugin dir [%s] does not exists.", pluginDir));
             }
-            File[] pluginFiles = pluginDirFile.listFiles();
+            // 仅加载目录, 过滤 .DS_Store 等系统或临时文件
+            File[] pluginFiles = pluginDirFile.listFiles(File::isDirectory);
 
             if (pluginFiles == null || pluginFiles.length == 0) {
                 log.warn("plugin dir [{}] is empty.", pluginDir);

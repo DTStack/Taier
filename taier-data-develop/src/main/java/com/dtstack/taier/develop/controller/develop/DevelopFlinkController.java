@@ -35,6 +35,8 @@ import com.dtstack.taier.develop.service.develop.impl.FlinkRuntimeLogService;
 import com.dtstack.taier.develop.service.develop.impl.FlinkServerLogService;
 import com.dtstack.taier.develop.service.develop.impl.FlinkTaskService;
 import com.dtstack.taier.develop.service.develop.impl.FlinkTaskVertexGraphService;
+import com.dtstack.taier.develop.service.user.TokenService;
+import com.dtstack.taier.develop.utils.CookieUtil;
 import com.dtstack.taier.develop.vo.develop.query.CheckResultVO;
 import com.dtstack.taier.develop.vo.develop.query.GetFlinkTaskTextVO;
 import com.dtstack.taier.develop.vo.develop.query.OperateTaskVO;
@@ -57,6 +59,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import javax.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.Map;
 
@@ -76,6 +79,9 @@ public class DevelopFlinkController {
 
     @Autowired
     private FlinkTaskVertexGraphService flinkTaskVertexGraphService;
+
+    @Autowired
+    private TokenService tokenService;
 
 
     @ApiOperation(value = "运行FlinkSQL任务")
@@ -209,11 +215,16 @@ public class DevelopFlinkController {
 
     @ApiOperation(value = "获取任务历史信息")
     @PostMapping(value = "getJobHistoryList")
-    public R<PageResult<List<ScheduleJobHistory>>> getJobHistoryList(@RequestBody @Validated TaskJobHistorySearchVO jobHistorySearchVO) {
+    public R<PageResult<List<ScheduleJobHistory>>> getJobHistoryList(
+            @RequestBody @Validated TaskJobHistorySearchVO jobHistorySearchVO, HttpServletRequest request) {
         return new APITemplate<PageResult<List<ScheduleJobHistory>>>() {
             @Override
             protected PageResult<List<ScheduleJobHistory>> process() {
-                return flinkRuntimeLogService.getHistoryList(jobHistorySearchVO.getTaskId(), jobHistorySearchVO.getCurrentPage(), jobHistorySearchVO.getPageSize());
+                // 用登录令牌确定租户，防止请求体中的租户字段改变历史日志的访问范围。
+                Long tenantId = tokenService.decryption(CookieUtil.getToken(request.getCookies())).getTenantId();
+                return flinkRuntimeLogService.getHistoryList(jobHistorySearchVO.getTaskId(), tenantId,
+                        jobHistorySearchVO.getCurrentPage(), jobHistorySearchVO.getPageSize(),
+                        jobHistorySearchVO.getOrderBy(), jobHistorySearchVO.getSort());
             }
         }.execute();
     }

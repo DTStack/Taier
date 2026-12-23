@@ -6,8 +6,7 @@ import { history } from 'umi';
 import api from '@/api';
 import req from '@/api/request';
 import notification from '@/components/notification';
-import type { COMPONENT_TYPE_VALUE } from '@/constant';
-import { FILE_TYPE } from '@/constant';
+import { COMPONENT_TYPE_VALUE, FILE_TYPE } from '@/constant';
 import context from '@/context/cluster';
 import { taskRenderService } from '@/services';
 import type { ILayoutData, ITemplateData } from './detail';
@@ -395,7 +394,7 @@ export default function ClusterDetail() {
     const handleSaveComponent = async () => {
         const currentComponent = findComponentVOS(selectedKey);
         if (!currentComponent) return Promise.resolve();
-        const { kerberosFileName, principal, ...restValues } = await form.validateFields();
+        const { kerberosFileName, principal, isDefault, ...restValues } = await form.validateFields();
         const versionName = form.getFieldValue('versionName');
 
         // 上传配置文件所解析出来的配置项会放在 config 字段中，不存在于 values 里
@@ -426,7 +425,10 @@ export default function ClusterDetail() {
             const isUploadConfig = typeof form.getFieldValue('uploadFileName') === 'object';
 
             const res = await api.saveComponent({
-                isDefault: currentComponent.isDefault ?? false,
+                isDefault:
+                    currentComponent.componentTypeCode === COMPONENT_TYPE_VALUE.FLINK
+                        ? Boolean(isDefault)
+                        : Boolean(currentComponent.isDefault ?? false),
                 storeType: currentComponent.storeType ?? '',
                 principal: principal ?? '',
                 principals,
@@ -555,15 +557,26 @@ export default function ClusterDetail() {
         a.remove();
     };
 
-    const handleFormChanged = () => {
+    const handleFormChanged = (changedValues: Record<string, any>) => {
         setEdited((e) => ({ ...e, [selectedKey!]: true }));
 
         const target = findComponentVOS(selectedKey);
         if (target) {
-            const { versionName, ...restComponentConfig } = form.getFieldsValue();
+            const { versionName, isDefault: formIsDefault, ...restComponentConfig } = form.getFieldsValue();
             target.componentConfig = JSON.stringify(restComponentConfig);
             if (versionName) {
                 target.versionName = Array.isArray(versionName) ? versionName[versionName.length - 1] : versionName;
+            }
+            if (
+                target.componentTypeCode === COMPONENT_TYPE_VALUE.FLINK &&
+                Object.prototype.hasOwnProperty.call(changedValues, 'isDefault')
+            ) {
+                target.isDefault = Boolean(formIsDefault);
+                currentCluster?.componentVOS.forEach((component) => {
+                    if (component !== target && component.componentTypeCode === COMPONENT_TYPE_VALUE.FLINK) {
+                        component.isDefault = false;
+                    }
+                });
             }
             setCurrent({ ...currentCluster! });
         }
@@ -581,6 +594,10 @@ export default function ClusterDetail() {
             form.resetFields();
 
             const target = findComponentVOS(selectedKey);
+            const isDefaultValue =
+                target?.componentTypeCode === COMPONENT_TYPE_VALUE.FLINK ? Boolean(target?.isDefault) : false;
+
+            form.setFieldsValue({ isDefault: isDefaultValue });
 
             if (target?.versionName) {
                 const isCascader = !!currentTreeNode?.versionDictionary?.some((version) =>
@@ -611,6 +628,7 @@ export default function ClusterDetail() {
                 uploadFileName: target?.uploadFileName,
                 kerberosFileName: target?.kerberosFileName,
                 principal: target?.principal,
+                isDefault: isDefaultValue,
             });
         }
     }, [selectedKey]);

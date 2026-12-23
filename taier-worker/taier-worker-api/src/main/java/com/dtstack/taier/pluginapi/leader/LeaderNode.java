@@ -43,6 +43,11 @@ public class LeaderNode {
         this.initialized.compareAndSet(false, true);
     }
 
+    /** 锁服务是否已就绪：供调用方区分"未初始化"和"锁被占用" */
+    public boolean isInitialized() {
+        return this.initialized.get() && this.lockService != null;
+    }
+
     /**
      *
      * @param lockName lockName

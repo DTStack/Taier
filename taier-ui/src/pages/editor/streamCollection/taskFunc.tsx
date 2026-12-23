@@ -15,7 +15,7 @@ import {
     SOURCE_TIME_TYPE,
     SYNC_TYPE,
 } from '@/constant';
-import { isHaveTableColumn,isKafka } from '@/utils/is';
+import { isHaveTableColumn, isKafka, isNewFlinkSqlSyntax } from '@/utils/is';
 
 export const UnlimitedSpeed = '不限制上传速率';
 
@@ -357,21 +357,21 @@ interface Task {
 
 /**
  * 切换 flink 版本时，源表的时间特征会在 timeType 和 timeTypeArr 两个字段切换
- * flink1.12 时 timeTypeArr 字段只在前端使用
+ * 新语法版本时 timeTypeArr 字段只在前端使用
  * @param oldTask - 用于比较 componentVersion 是否变化
  * @param newTask - 用于接口传参的 task，会改变 newTask 本身！
  */
 export function transformTimeType(oldTask: Task, newTask: Task) {
-    // 切换为 1.12 时，根据 timeType 修改 timeTypeArr
-    if (oldTask.componentVersion !== '1.12' && newTask.componentVersion === '1.12') {
+    // 切换为新语法版本时，根据 timeType 修改 timeTypeArr
+    if (!isNewFlinkSqlSyntax(oldTask.componentVersion) && isNewFlinkSqlSyntax(newTask.componentVersion)) {
         for (const form of newTask?.source || []) {
             form.timeTypeArr = form.timeType === SOURCE_TIME_TYPE.EVENT_TIME ? [1, 2] : [SOURCE_TIME_TYPE.PROC_TIME];
             // timeType 勾选 procTime 时，带上默认名称
             form.procTime = 'proc_time';
         }
     }
-    // 1.12 切换为其他版本时，根据 timeTypeArr 修改 timeType
-    if (oldTask.componentVersion === '1.12' && newTask.componentVersion !== '1.12') {
+    // 新语法版本切换为其他版本时，根据 timeTypeArr 修改 timeType
+    if (isNewFlinkSqlSyntax(oldTask.componentVersion) && !isNewFlinkSqlSyntax(newTask.componentVersion)) {
         for (const form of newTask?.source || []) {
             form.timeType = form.timeTypeArr?.includes(SOURCE_TIME_TYPE.EVENT_TIME)
                 ? SOURCE_TIME_TYPE.EVENT_TIME
@@ -386,15 +386,15 @@ export function transformTimeType(oldTask: Task, newTask: Task) {
  * @param newTask - 用于接口传参的 task，会改变 newTask 本身！
  */
 export function transformOffsetUnit(oldTask: Task, newTask: Task) {
-    // 切换为 1.12 时，时间单位由 ms 变为 s
-    if (oldTask.componentVersion !== '1.12' && newTask.componentVersion === '1.12') {
+    // 切换为新语法版本时，时间单位由 ms 变为 s
+    if (!isNewFlinkSqlSyntax(oldTask.componentVersion) && isNewFlinkSqlSyntax(newTask.componentVersion)) {
         for (const form of newTask?.source || []) {
             form.offset = form.offset / 1000;
             form.offsetUnit = 'SECOND';
         }
     }
-    // 1.12 切换为其他版本时，单位转化为 ms
-    if (oldTask.componentVersion === '1.12' && newTask.componentVersion !== '1.12') {
+    // 新语法版本切换为其他版本时，单位转化为 ms
+    if (isNewFlinkSqlSyntax(oldTask.componentVersion) && !isNewFlinkSqlSyntax(newTask.componentVersion)) {
         // 各单位转换为秒
         const unit: any = {
             SECOND: 1,
@@ -406,7 +406,7 @@ export function transformOffsetUnit(oldTask: Task, newTask: Task) {
         };
         for (const form of newTask?.source || []) {
             form.offset = unit[form.offsetUnit] * form.offset * 1000;
-            // flink 版本不是 1.12 也不会读取这个字段，不改也行
+            // 非新语法版本不会读取这个字段，不改也行
             form.offsetUnit = 'ms';
         }
     }

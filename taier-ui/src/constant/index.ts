@@ -1299,6 +1299,7 @@ export enum TASK_LANGUAGE {
  * FLinkSQL 的版本
  */
 export const FLINK_VERSIONS = {
+    FLINK_1_16: '1.16',
     FLINK_1_12: '1.12',
     FLINK_1_10: '1.10',
     FLINK_1_8: '1.8',
@@ -1307,7 +1308,10 @@ export const FLINK_VERSIONS = {
 /**
  * FlinkSQL 目前支持的版本
  */
-export const FLINK_VERSION_TYPE = [{ value: FLINK_VERSIONS.FLINK_1_12, label: 'flink1.12', text: '1.12' }];
+export const FLINK_VERSION_TYPE = [
+    { value: FLINK_VERSIONS.FLINK_1_16, label: 'flink1.16', text: '1.16' },
+    { value: FLINK_VERSIONS.FLINK_1_12, label: 'flink1.12', text: '1.12' },
+];
 
 export enum KAFKA_DATA_TYPE {
     TYPE_JSON = 'dt_nest',
@@ -1522,6 +1526,11 @@ export const UDF_TYPE_NAMES = {
 } as const;
 
 export const FLINK_VERSION_TYPE_FILTER = [
+    {
+        value: FLINK_VERSIONS.FLINK_1_16,
+        label: 'flink1.16',
+        text: '1.16',
+    },
     {
         value: FLINK_VERSIONS.FLINK_1_12,
         label: 'flink1.12',

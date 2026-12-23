@@ -20,6 +20,8 @@ package com.dtstack.taier.develop.service.develop.impl;
 
 import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONObject;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.dtstack.taier.datasource.api.downloader.IDownloader;
 import com.dtstack.taier.datasource.api.base.ClientCache;
 import com.dtstack.taier.datasource.api.client.IRestful;
@@ -27,6 +29,7 @@ import com.dtstack.taier.datasource.api.dto.restful.Response;
 import com.dtstack.taier.datasource.api.dto.source.RestfulSourceDTO;
 import com.dtstack.taier.datasource.api.source.DataSourceType;
 import com.dtstack.taier.common.enums.EComponentType;
+import com.dtstack.taier.common.enums.Deleted;
 import com.dtstack.taier.common.exception.DtCenterDefException;
 import com.dtstack.taier.common.exception.ErrorCode;
 import com.dtstack.taier.common.exception.TaierDefineException;
@@ -36,6 +39,7 @@ import com.dtstack.taier.dao.domain.ScheduleJob;
 import com.dtstack.taier.dao.domain.ScheduleJobHistory;
 import com.dtstack.taier.dao.domain.Task;
 import com.dtstack.taier.dao.mapper.DevelopTaskMapper;
+import com.dtstack.taier.dao.mapper.ScheduleJobHistoryMapper;
 import com.dtstack.taier.dao.mapper.ScheduleJobMapper;
 import com.dtstack.taier.dao.pager.PageResult;
 import com.dtstack.taier.develop.dto.devlop.DownloadLogVO;
@@ -103,6 +107,9 @@ public class FlinkRuntimeLogService {
 
     @Autowired
     private DevelopTaskMapper developTaskMapper;
+
+    @Autowired
+    private ScheduleJobHistoryMapper scheduleJobHistoryMapper;
 
     @Autowired
     private ClusterService clusterService;
@@ -380,9 +387,10 @@ public class FlinkRuntimeLogService {
             DownloadLogVO downloadLogVO = new DownloadLogVO();
             downloadLogVO.setJobId(jobId);
             downloadLogVO.setTenantId(tenantId);
-            LogPluginDownload download = (LogPluginDownload) flinkDownloadLogService.downloadJobLog(downloadLogVO);
+            LogPluginDownload download = flinkDownloadLogService.downloadJobLog(downloadLogVO);
             if (Objects.nonNull(download)) {
                 List<String> containers = download.getTaskManagerList();
+                logger.info("jobId:{} aggregated log taskManager containers:{}", jobId, containers);
                 for (String container : containers) {
                     JSONObject otherInfo = new JSONObject();
                     otherInfo.put("id", container);
@@ -489,8 +497,31 @@ public class FlinkRuntimeLogService {
         }
     }
 
-    //todo
-    public PageResult<List<ScheduleJobHistory>> getHistoryList(Long taskId, Integer currentPage, Integer pageSize) {
-        return null;
+    public PageResult<List<ScheduleJobHistory>> getHistoryList(Long taskId, Long tenantId,
+            Integer currentPage, Integer pageSize, String orderBy, String sort) {
+        // 历史表没有租户字段，通过任务校验归属，再用其 Job ID 查历次提交。
+        Task task = taskId == null || tenantId == null ? null : developTaskMapper.selectById(taskId);
+        if (task == null || !Objects.equals(task.getTenantId(), tenantId)
+                || !Objects.equals(task.getIsDeleted(), Deleted.NORMAL.getStatus())) {
+            // 跨租户任务统一按不存在处理，避免暴露其他租户的任务是否存在。
+            throw new TaierDefineException(ErrorCode.CAN_NOT_FIND_TASK);
+        }
+        int page = currentPage == null || currentPage < 1 ? 1 : currentPage;
+        int size = pageSize == null || pageSize < 1 ? 20 : pageSize;
+        // 排序列会进入 SQL，界面字段只映射到这里列出的数据库列。
+        String orderColumn = "exec_start_time";
+        if ("applicationId".equals(orderBy)) {
+            orderColumn = "application_id";
+        } else if ("execEndTime".equals(orderBy)) {
+            orderColumn = "exec_end_time";
+        }
+        Page<ScheduleJobHistory> history = scheduleJobHistoryMapper.selectPage(new Page<>(page, size),
+                Wrappers.<ScheduleJobHistory>query()
+                        .eq("job_id", task.getJobId())
+                        .eq("is_deleted", Deleted.NORMAL.getStatus())
+                        .orderBy(true, "asc".equalsIgnoreCase(sort), orderColumn)
+                        // 用主键打破排序值相同的情况，保持翻页顺序稳定。
+                        .orderByDesc("id"));
+        return new PageResult<>(page, size, history.getTotal(), history.getRecords());
     }
 }

@@ -33,7 +33,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-import static com.dtstack.taier.develop.enums.develop.FlinkVersion.FLINK_112;
 
 
 /**
@@ -65,9 +64,9 @@ public abstract class AbstractBaseTable implements IFlinkSqlTable {
     private static final String PARAM_KV_TEMPLATE = "%s = '%s'";
 
     /**
-     * flink1.12 自定义参数 key-value 格式模版，如 'parallelism' = '1'
+     * WITH 子句参数模版，key 与 value 均带单引号，如 'parallelism' = '1'
      */
-    private static final String PARAM_KV_TEMPLATE_112 = "'%s' = '%s'";
+    private static final String QUOTED_KEY_PARAM_TEMPLATE = "'%s' = '%s'";
 
     /**
      * 主键信息
@@ -102,14 +101,14 @@ public abstract class AbstractBaseTable implements IFlinkSqlTable {
     protected abstract void addBaseParam(Map<String, Object> tableParam);
 
     /**
-     * 获取 flink1.12 之前的版本数据源类型
+     * 获取旧语法版本的数据源类型
      *
      * @return 数据源类型
      */
     protected abstract String getTypeBeforeVersion112();
 
     /**
-     * 获取 flink1.12 的版本数据源类型
+     * 获取新语法版本的数据源类型
      *
      * @return 数据源类型
      */
@@ -175,8 +174,8 @@ public abstract class AbstractBaseTable implements IFlinkSqlTable {
         addCustomParam(tableParam);
         List<String> tableParamList = Lists.newArrayList();
         for (String key : tableParam.keySet()) {
-            if (FLINK_112.equals(version)) {
-                tableParamList.add(String.format(PARAM_KV_TEMPLATE_112, key, tableParam.get(key)));
+            if (version.useNewSqlSyntax()) {
+                tableParamList.add(String.format(QUOTED_KEY_PARAM_TEMPLATE, key, tableParam.get(key)));
             } else {
                 tableParamList.add(String.format(PARAM_KV_TEMPLATE, key, tableParam.get(key)));
             }
@@ -190,7 +189,7 @@ public abstract class AbstractBaseTable implements IFlinkSqlTable {
      * @param tableParam 表参数集合
      */
     protected void addConnectType(Map<String, Object> tableParam) {
-        if (FLINK_112.equals(version)) {
+        if (version.useNewSqlSyntax()) {
             tableParam.put(SqlConstant.CONNECTOR_KEY, getTypeVersion112());
         } else {
             tableParam.put(SqlConstant.TYPE_KEY, getTypeBeforeVersion112());
@@ -210,8 +209,8 @@ public abstract class AbstractBaseTable implements IFlinkSqlTable {
         for (int i = 0; i < columns.size(); i++) {
             JSONObject column = columns.getJSONObject(i);
             StringBuilder columnStr = new StringBuilder();
-            //1.12 需要处理 后续版本看情况修改 后续有更得的映射关系在 优化抽出
-            if (FLINK_112.equals(version) && "datetime".equalsIgnoreCase(column.getString(SqlConstant.COLUMN_TYPE))) {
+            // 新语法需要处理，后续版本看情况修改，有更多映射关系时再优化抽出
+            if (version.useNewSqlSyntax() && "datetime".equalsIgnoreCase(column.getString(SqlConstant.COLUMN_TYPE))) {
                 columnStr.append(column.getString(SqlConstant.COLUMN_KEY)).append(SqlConstant.COLUMN_SEPARATOR).append("STRING");
             } else {
                 columnStr.append(column.getString(SqlConstant.COLUMN_KEY)).append(SqlConstant.COLUMN_SEPARATOR).append(column.getString(SqlConstant.COLUMN_TYPE));

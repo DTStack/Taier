@@ -10,6 +10,13 @@ import {
 } from '@/constant';
 
 /**
+ * 是否使用 1.12+ 起的新建表语法。
+ */
+export function isNewFlinkSqlSyntax(version?: string) {
+    return version === FLINK_VERSIONS.FLINK_1_12 || version === FLINK_VERSIONS.FLINK_1_16;
+}
+
+/**
  * 是否需要 schema
  */
 export const isSchemaRequired = (type?: DATA_SOURCE_ENUM) => {
@@ -156,7 +163,7 @@ export function isHavePrimaryKey(type?: DATA_SOURCE_ENUM, version: string = FLIN
         DATA_SOURCE_ENUM.SQLSERVER,
         DATA_SOURCE_ENUM.SQLSERVER_2017_LATER,
     ];
-    return type && (list.includes(type) || (version === FLINK_VERSIONS.FLINK_1_12 && isKafka(type)));
+    return type && (list.includes(type) || (isNewFlinkSqlSyntax(version) && isKafka(type)));
 }
 
 /** 是否拥有数据预览 */
@@ -254,7 +261,7 @@ export function isHaveUpsert(type?: DATA_SOURCE_ENUM, version: string = FLINK_VE
         DATA_SOURCE_ENUM.SQLSERVER,
         DATA_SOURCE_ENUM.SQLSERVER_2017_LATER,
     ];
-    return type && (list.includes(type) || (version === FLINK_VERSIONS.FLINK_1_12 && isKafka(type)));
+    return type && (list.includes(type) || (isNewFlinkSqlSyntax(version) && isKafka(type)));
 }
 
 /**

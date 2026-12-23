@@ -63,13 +63,13 @@ public enum KafkaSourceParamEnum implements ISqlParamEnum {
     OFFSET_RESET("offsetReset", "offsetReset", "scan.startup.mode"),
 
     /**
-     * 编码，1.12版本没有
+     * 编码，新语法没有
      */
     @Deprecated
     CHARSET_NAME("charsetName", "charsetName", "encoding"),
 
     /**
-     * 时区, 1.12版本没有
+     * 时区, 新语法没有
      */
     @Deprecated
     TIMEZONE("timezone", "timezone", "timezone"),
