@@ -83,7 +83,8 @@ public class JSONUtil {
         }
 
         try {
-            return JSONObject.parseObject(content);
+            JSONObject value = JSONObject.parseObject(content);
+            return value == null ? new JSONObject() : value;
         } catch (Exception e) {
             return new JSONObject();
         }

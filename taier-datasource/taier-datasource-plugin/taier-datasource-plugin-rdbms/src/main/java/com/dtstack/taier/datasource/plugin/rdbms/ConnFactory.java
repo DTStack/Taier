@@ -258,7 +258,7 @@ public class ConnFactory {
         return hikariData;
     }
 
-    static void validateJdbcSecurity(RdbmsSourceDTO rdbmsSourceDTO) {
+    protected static void validateJdbcSecurity(RdbmsSourceDTO rdbmsSourceDTO) {
         if (rdbmsSourceDTO == null) {
             return;
         }

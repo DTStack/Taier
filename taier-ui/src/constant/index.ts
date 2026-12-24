@@ -271,6 +271,8 @@ export enum TASK_TYPE_ENUM {
     HADOOP_MR = 25,
     DATAX,
     ORACLE_SQL = 27,
+    TRINO_SQL = 28,
+    PRESTO_SQL = 29,
     /**
      * 条件分支
      */
@@ -539,6 +541,8 @@ export const DATA_SOURCE_TEXT: Partial<{ [key in DATA_SOURCE_ENUM]: string }> = 
     [DATA_SOURCE_ENUM.Kylin]: 'Kylin',
     [DATA_SOURCE_ENUM.KUDU]: 'Kudu',
     [DATA_SOURCE_ENUM.CLICKHOUSE]: 'ClickHouse',
+    [DATA_SOURCE_ENUM.TRINO]: 'Trino',
+    [DATA_SOURCE_ENUM.PRESTO]: 'Presto',
     [DATA_SOURCE_ENUM.POLAR_DB_For_MySQL]: 'PolarDB',
     [DATA_SOURCE_ENUM.IMPALA]: 'Impala',
     [DATA_SOURCE_ENUM.PHOENIX]: 'Phoenix',

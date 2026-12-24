@@ -84,9 +84,10 @@ public class JdbcServiceImpl implements IJdbcService {
             List<Map<String, Object>> list = new ArrayList<>();
             for (int i = 0; i < sqls.size(); i++) {
                 LOGGER.info("jdbc run sql:{}", sqls.get(i));
-                client.executeSqlWithoutResultSet(sourceDTO, SqlQueryDTO.builder().sql(sqls.get(i)).build());
                 if (i == sqls.size() - 1) {
                     list = client.executeQuery(sourceDTO, SqlQueryDTO.builder().sql(sqls.get(i)).limit(limit).build());
+                } else {
+                    client.executeSqlWithoutResultSet(sourceDTO, SqlQueryDTO.builder().sql(sqls.get(i)).build());
                 }
             }
 
