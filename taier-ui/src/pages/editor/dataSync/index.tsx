@@ -20,7 +20,7 @@ import {
     SelectWithPreviewer,
     SelectWithRequest,
 } from '@/components/scaffolds/task';
-import { formItemLayout } from '@/constant';
+import { DATA_SOURCE_ENUM, formItemLayout } from '@/constant';
 import { Context } from '@/context/dataSync';
 import { useConstant } from '@/hooks';
 import type { IDataColumnsProps, IDataSourceUsedInSyncProps, IOfflineTaskProps } from '@/interface';
@@ -166,6 +166,11 @@ const transformerFactory: Record<string, (value: any, index: number, array: any[
         value: item.key,
     }),
 };
+
+// Only bridge known fields for installations that still use the old SYNC dictionary.
+const legacyKingbaseFields = new Set([
+    'schema', 'table', 'increColumn', 'where', 'split', 'preSql', 'postSql', 'writeMode',
+]);
 
 const validatorFactory: Record<string, (rule: any, value: string) => Promise<void>> = {
     json: (_: any, value: string) => {
@@ -320,7 +325,16 @@ export default connect(molecule.editor, ({ current }: molecule.model.IEditor) =>
                                 ? data.hidden
                                       .map((item) => {
                                           const value = get({ form: values }, item.field);
-                                          const isEqual = item.value.toString()?.split(',').includes(`${value}`);
+                                          const allowed = item.value.toString().split(',');
+                                          // 旧版 SYNC 字典未列出 Kingbase，复用 PostgreSQL 的表单字段。
+                                          const useLegacyKingbaseFields =
+                                              item.isNot &&
+                                              ['form.sourceMap.type', 'form.targetMap.type'].includes(item.field) &&
+                                              Number(value) === DATA_SOURCE_ENUM.KINGBASE8 &&
+                                              !allowed.includes(String(DATA_SOURCE_ENUM.KINGBASE8)) &&
+                                              allowed.includes(String(DATA_SOURCE_ENUM.POSTGRESQL)) &&
+                                              legacyKingbaseFields.has(data.name);
+                                          const isEqual = allowed.includes(String(value)) || useLegacyKingbaseFields;
 
                                           return item.isNot ? !isEqual : isEqual;
                                       })
