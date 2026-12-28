@@ -1,16 +1,15 @@
-FROM suranagivinod/openjdk8
+FROM eclipse-temurin:8-jre-jammy
 
 # 定义工作目录
-ENV WORK_PATH /usr/taier
+ENV WORK_PATH=/usr/taier
 
 # 创建目录
 # 创建对应的文件夹
-ENV DB_ROOT root
-ENV DB_PASSWORD 123456
-ENV DB_HOST 127.0.0.1
-ENV DB_PORT 3306
-ENV ZK_HOST 127.0.0.1
-ENV ZK_PORT 2181
+ENV DB_ROOT=root
+ENV DB_HOST=127.0.0.1
+ENV DB_PORT=3306
+ENV ZK_HOST=127.0.0.1
+ENV ZK_PORT=2181
 WORKDIR $WORK_PATH
 
 RUN mkdir $WORK_PATH/lib && \
@@ -20,6 +19,7 @@ mkdir $WORK_PATH/logs   && \
 mkdir $WORK_PATH/bin   && \
 mkdir $WORK_PATH/conf && \
 mkdir $WORK_PATH/run && \
+mkdir $WORK_PATH/tmpSave && \
 mkdir $WORK_PATH/finkconf && \
 mkdir $WORK_PATH/sparkconf && \
 touch $WORK_PATH/run/taier.pid && \
@@ -38,4 +38,4 @@ COPY flinkconf/ $WORK_PATH/flinkconf/
 COPY sparkconf/ $WORK_PATH/sparkconf/
 
 # 修改配置文件
-CMD ./bin/base.sh start
+CMD ["./bin/base.sh", "start"]
