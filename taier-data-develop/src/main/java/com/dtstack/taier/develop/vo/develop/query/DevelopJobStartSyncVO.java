@@ -40,6 +40,17 @@ public class DevelopJobStartSyncVO extends DtInsightAuthParam {
     @ApiModelProperty(value = "任务参数", example = "我是参数", required = true)
     private String taskParams;
 
+    /** 本次试跑的链路输入参数配置。 */
+    private String chainParams;
+
+    public String getChainParams() {
+        return chainParams;
+    }
+
+    public void setChainParams(String chainParams) {
+        this.chainParams = chainParams;
+    }
+
     public Long getTaskId() {
         return taskId;
     }

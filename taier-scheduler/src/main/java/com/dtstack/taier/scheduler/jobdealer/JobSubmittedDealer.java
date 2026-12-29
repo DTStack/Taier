@@ -109,12 +109,12 @@ public class JobSubmittedDealer implements Runnable {
                     });
                     saveHistory(jobClient);
                 } else {
-                    jobClientFail(jobClient.getJobId(), jobClient.getJobResult().getJsonStr());
+                    jobClientFail(jobClient, jobClient.getJobResult().getJsonStr());
                 }
             } catch (Throwable e) {
                 LOGGER.error("jobId submitted {} jobStatus dealer run error", null == jobClient ? "" : jobClient.getJobId(), e);
                 if (null != jobClient) {
-                    jobClientFail(jobClient.getJobId(), JobResult.createErrorResult(e).getJsonStr());
+                    jobClientFail(jobClient, JobResult.createErrorResult(e).getJsonStr());
                 }
             }
         }
@@ -129,9 +129,10 @@ public class JobSubmittedDealer implements Runnable {
         historyMapper.insert(scheduleJobHistory);
     }
 
-    private void jobClientFail(String jobId, String info) {
+    private void jobClientFail(JobClient jobClient, String info) {
+        String jobId = jobClient.getJobId();
         try {
-            scheduleJobService.jobFail(jobId, TaskStatus.FAILED.getStatus(), info);
+            scheduleJobService.jobFail(jobId, TaskStatus.FAILED.getStatus(), info, Boolean.TRUE.equals(jobClient.getChainOutput()));
             LOGGER.info("jobId:{} update job status:{}, job is finished.", jobId, TaskStatus.FAILED.getStatus());
             scheduleJobCacheService.deleteByJobId(jobId);
         } catch (Exception e) {

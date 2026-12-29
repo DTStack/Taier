@@ -18,6 +18,9 @@
 
 package com.dtstack.taier.develop.service.schedule;
 
+import com.alibaba.fastjson.JSON;
+import com.alibaba.fastjson.JSONObject;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.dtstack.taier.common.enums.Deleted;
@@ -25,22 +28,27 @@ import com.dtstack.taier.common.enums.EScheduleJobType;
 import com.dtstack.taier.common.enums.EScheduleStatus;
 import com.dtstack.taier.common.exception.DtCenterDefException;
 import com.dtstack.taier.common.exception.ErrorCode;
+import com.dtstack.taier.dao.domain.ChainParamType;
+import com.dtstack.taier.dao.domain.ScheduleTaskChainParam;
 import com.dtstack.taier.dao.domain.ScheduleTaskShade;
 import com.dtstack.taier.dao.domain.ScheduleTaskShadeInfo;
 import com.dtstack.taier.dao.domain.ScheduleTaskTaskShade;
 import com.dtstack.taier.dao.domain.User;
+import com.dtstack.taier.dao.mapper.ScheduleTaskChainParamMapper;
 import com.dtstack.taier.dao.mapper.ScheduleTaskShadeMapper;
 import com.dtstack.taier.dao.pager.PageResult;
 import com.dtstack.taier.develop.graph.FlatDirectedGraphLoopJudge;
 import com.dtstack.taier.develop.graph.GenericFlatFlatDirectedGraphLoopJudge;
 import com.dtstack.taier.develop.graph.adapter.ScheduleTaskTaskShadeFlatGraphSideAdapterFlat;
 import com.dtstack.taier.develop.mapstruct.task.ScheduleTaskMapstructTransfer;
+import com.dtstack.taier.develop.service.datasource.impl.DatasourceService;
 import com.dtstack.taier.develop.service.user.UserService;
 import com.dtstack.taier.develop.vo.schedule.ReturnScheduleTaskVO;
 import com.dtstack.taier.develop.vo.schedule.ReturnTaskSupportTypesVO;
 import com.dtstack.taier.pluginapi.enums.ComputeType;
 import com.dtstack.taier.scheduler.dto.schedule.QueryTaskListDTO;
 import com.dtstack.taier.scheduler.dto.schedule.SavaTaskDTO;
+import com.dtstack.taier.scheduler.service.ChainParamSupport;
 import com.dtstack.taier.scheduler.service.ScheduleTaskShadeInfoService;
 import com.google.common.collect.Lists;
 import org.apache.commons.collections.CollectionUtils;
@@ -49,6 +57,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Timestamp;
 import java.util.ArrayList;
@@ -76,6 +85,12 @@ public class TaskService extends ServiceImpl<ScheduleTaskShadeMapper, ScheduleTa
 
     @Autowired
     private ScheduleTaskShadeInfoService scheduleTaskShadeInfoService;
+
+    @Autowired
+    private ScheduleTaskChainParamMapper chainParamMapper;
+
+    @Autowired
+    private DatasourceService datasourceService;
 
     /**
      * 根据任务id获得任务
@@ -142,13 +157,23 @@ public class TaskService extends ServiceImpl<ScheduleTaskShadeMapper, ScheduleTa
      * @param savaTaskDTO 任务
      * @return 是否提交成功
      */
+    @Transactional(rollbackFor = Exception.class)
     public Boolean saveTask(SavaTaskDTO savaTaskDTO) {
         ScheduleTaskShade scheduleTaskShade = savaTaskDTO.getScheduleTaskShade();
+        validateChainParams(scheduleTaskShade, savaTaskDTO.getChainParams());
 
         ScheduleTaskShade dbTaskShade = this.lambdaQuery()
                 .eq(ScheduleTaskShade::getTaskId, scheduleTaskShade.getTaskId())
                 .eq(ScheduleTaskShade::getIsDeleted, Deleted.NORMAL.getStatus())
                 .one();
+
+        List<ScheduleTaskChainParam> chainParams = savaTaskDTO.getChainParams();
+        boolean saveChainParams = CollectionUtils.isNotEmpty(chainParams);
+        if (!saveChainParams && chainParams != null && dbTaskShade != null) {
+            JSONObject previous = scheduleTaskShadeInfoService.getInfoJSON(scheduleTaskShade.getTaskId());
+            saveChainParams = previous != null && CollectionUtils.isNotEmpty(
+                    JSON.parseArray(previous.getString("chainParams")));
+        }
 
         ScheduleTaskShadeInfo scheduleTaskShadeInfo = new ScheduleTaskShadeInfo();
         scheduleTaskShadeInfo.setInfo(scheduleTaskShade.getExtraInfo());
@@ -182,7 +207,46 @@ public class TaskService extends ServiceImpl<ScheduleTaskShadeMapper, ScheduleTa
         }
         // 删除任务依赖
         tasktaskService.lambdaUpdate().eq(ScheduleTaskTaskShade::getTaskId, scheduleTaskShade.getTaskId()).remove();
-        return tasktaskService.saveBatch(scheduleTaskTaskShadeList);
+        boolean saved = tasktaskService.saveBatch(scheduleTaskTaskShadeList);
+        if (saveChainParams) {
+            saveChainParams(scheduleTaskShade, chainParams);
+        }
+        return saved;
+    }
+
+    private void validateChainParams(ScheduleTaskShade task, List<ScheduleTaskChainParam> params) {
+        if (CollectionUtils.isEmpty(params)) {
+            return;
+        }
+        params.forEach(param -> ChainParamSupport.validate(task.getTaskType(), param));
+        if (EScheduleJobType.DORIS_SQL.getType().equals(task.getTaskType()) && params.stream()
+                .anyMatch(param -> Integer.valueOf(ChainParamType.OUTPUT).equals(param.getType())
+                        && Integer.valueOf(ChainParamType.SQL_RESULT).equals(param.getOutputParamType()))) {
+            Integer sourceType = task.getDatasourceId() == null ? null
+                    : datasourceService.getOne(task.getDatasourceId()).getType();
+            ChainParamSupport.validateDorisDatasource(sourceType);
+        }
+    }
+
+    private void saveChainParams(ScheduleTaskShade task, List<ScheduleTaskChainParam> params) {
+        chainParamMapper.delete(Wrappers.lambdaQuery(ScheduleTaskChainParam.class)
+                .eq(ScheduleTaskChainParam::getTaskId, task.getTaskId()));
+        for (ScheduleTaskChainParam param : params) {
+            param.setId(null);
+            param.setTaskId(task.getTaskId());
+            param.setTaskType(task.getTaskType());
+            param.setFlowId(task.getFlowId());
+            param.setGmtCreate(null);
+            param.setGmtModified(null);
+            if (Integer.valueOf(ChainParamType.INPUT).equals(param.getType())) {
+                param.setOutputParamType(null);
+                param.setParamCommand(null);
+            } else {
+                param.setFatherTaskId(null);
+                param.setFatherParamName(null);
+            }
+            chainParamMapper.insert(param);
+        }
     }
 
     private boolean checkLoop(List<ScheduleTaskTaskShade> scheduleTaskTaskShadeList) {

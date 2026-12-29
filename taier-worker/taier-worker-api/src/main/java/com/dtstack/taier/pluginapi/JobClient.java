@@ -67,6 +67,8 @@ public class JobClient implements Serializable {
 
     private String sql;
 
+    private Boolean chainOutput;
+
     private String taskParams;
 
     private String jobName;
@@ -197,6 +199,7 @@ public class JobClient implements Serializable {
 
     public JobClient(ParamAction paramAction) throws Exception {
         this.sql = paramAction.getSqlText();
+        this.chainOutput = paramAction.getChainOutput();
         this.taskParams = paramAction.getTaskParams();
         this.jobName = paramAction.getName();
         this.jobId = paramAction.getJobId();
@@ -234,6 +237,14 @@ public class JobClient implements Serializable {
         }
     }
 
+    public Boolean getChainOutput() {
+        return chainOutput;
+    }
+
+    public void setChainOutput(Boolean chainOutput) {
+        this.chainOutput = chainOutput;
+    }
+
     public String getComponentVersion() {
         return componentVersion;
     }
@@ -245,6 +256,7 @@ public class JobClient implements Serializable {
     public ParamAction getParamAction() {
         ParamAction action = new ParamAction();
         action.setSqlText(sql);
+        action.setChainOutput(chainOutput);
         action.setTaskParams(taskParams);
         action.setName(jobName);
         action.setJobId(jobId);

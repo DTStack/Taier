@@ -20,7 +20,7 @@ package com.dtstack.taier.script.common.type;
 
 
 import com.dtstack.taier.script.ScriptConfiguration;
-import org.apache.commons.lang.StringUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.hadoop.yarn.conf.YarnConfiguration;
 
 import java.util.List;

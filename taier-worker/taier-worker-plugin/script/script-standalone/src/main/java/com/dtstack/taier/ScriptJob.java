@@ -1,8 +1,13 @@
 package com.dtstack.taier;
 
+import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 
 public class ScriptJob implements Runnable {
 
@@ -48,6 +53,8 @@ public class ScriptJob implements Runnable {
     private String shellFullCommand;
 
     private String shellLogPath;
+    private String chainOutputDir;
+    private JSONArray chainOutputFiles;
 
 
     public ScriptJob(String jobId, String shellParams) {
@@ -56,6 +63,8 @@ public class ScriptJob implements Runnable {
         JSONObject shellParamObj = JSONObject.parseObject(shellParams);
         this.shellCommand = shellParamObj.getString("shellCommand");
         this.shellLogPath = shellParamObj.getString("shellLogPath");
+        this.chainOutputDir = shellParamObj.getString("chainOutputDir");
+        this.chainOutputFiles = shellParamObj.getJSONArray("chainOutputFiles");
     }
 
     public ScriptJob() {
@@ -65,6 +74,7 @@ public class ScriptJob implements Runnable {
     public void run() {
         execStartTime = System.currentTimeMillis();
         try {
+            clearPreviousOutputs();
             if (ProcessUtil.isWindows()) {
                 process = Runtime.getRuntime().exec(new String[]{"bash", "-c", shellFullCommand});
             } else {
@@ -84,6 +94,20 @@ public class ScriptJob implements Runnable {
         } finally {
             LOGGER.info("jobId: {} script job start end", jobId);
             execEndTime = System.currentTimeMillis();
+        }
+    }
+
+    private void clearPreviousOutputs() throws IOException {
+        if (chainOutputDir == null || chainOutputFiles == null) {
+            return;
+        }
+        // 重试复用提交参数，执行前清除当前实例上一次尝试的本地输出。
+        for (int i = 0; i < chainOutputFiles.size(); i++) {
+            String name = chainOutputFiles.getString(i);
+            if (name == null || !name.matches("output_[0-9a-f]{32}")) {
+                throw new IOException("无效的链路输出文件名：" + name);
+            }
+            Files.deleteIfExists(Paths.get(chainOutputDir, name));
         }
     }
 

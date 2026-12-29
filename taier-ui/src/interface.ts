@@ -219,6 +219,7 @@ export interface IOfflineTaskProps extends ISyncDataProps, IFlinkSQLProps, IWork
      */
     dependencyTasks: null | ITaskVOProps[];
     taskVariables: null | ITaskVariableProps[];
+    chainParams?: string;
     tenantId: string | null;
     tenantName: string | null;
     userId: number;

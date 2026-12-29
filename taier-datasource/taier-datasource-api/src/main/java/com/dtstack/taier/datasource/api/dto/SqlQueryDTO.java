@@ -122,6 +122,9 @@ public class SqlQueryDTO {
      */
     private Integer limit;
 
+    /** 临时运行预览缓冲区，首行为列名。 */
+    private List<List<String>> previewRows;
+
     /**
      * 是否设置 maxRow，默认 true
      */

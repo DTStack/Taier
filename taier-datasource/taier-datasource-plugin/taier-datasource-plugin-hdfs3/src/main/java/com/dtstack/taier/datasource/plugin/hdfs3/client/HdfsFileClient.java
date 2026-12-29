@@ -38,7 +38,6 @@ import com.dtstack.taier.datasource.plugin.kerberos.core.util.KerberosLoginUtil;
 import com.dtstack.taier.datasource.plugin.hdfs3.fileMerge.core.CombineMergeBuilder;
 import com.dtstack.taier.datasource.plugin.hdfs3.fileMerge.core.CombineServer;
 import com.dtstack.taier.datasource.api.dto.HdfsQueryDTO;
-import com.dtstack.taier.datasource.api.dto.source.HdfsSourceDTO;
 import com.dtstack.taier.datasource.api.downloader.IDownloader;
 import com.dtstack.taier.datasource.api.client.IHdfsFile;
 import com.dtstack.taier.datasource.api.dto.ColumnMetaDTO;
@@ -782,7 +781,7 @@ public class HdfsFileClient implements IHdfsFile {
 
     @Override
     public String getHdfsWithScript(ISourceDTO source, String hdfsPath) {
-        HdfsSourceDTO hdfsSourceDTO = (HdfsSourceDTO) source;
+        Hdfs3SourceDTO hdfsSourceDTO = (Hdfs3SourceDTO) source;
         return KerberosLoginUtil.loginWithUGI(hdfsSourceDTO.getKerberosConfig()).doAs(
                 (PrivilegedAction<String>) () -> {
                     try {
@@ -804,7 +803,7 @@ public class HdfsFileClient implements IHdfsFile {
 
     @Override
     public List<String> getHdfsWithJob(ISourceDTO source, HdfsQueryDTO hdfsQueryDTO) {
-        HdfsSourceDTO hdfsSourceDTO = (HdfsSourceDTO) source;
+        Hdfs3SourceDTO hdfsSourceDTO = (Hdfs3SourceDTO) source;
         return KerberosLoginUtil.loginWithUGI(hdfsSourceDTO.getKerberosConfig()).doAs(
                 (PrivilegedAction<List<String>>) () -> {
                     try {

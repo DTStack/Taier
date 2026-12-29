@@ -27,7 +27,7 @@ import com.dtstack.taier.script.container.ScriptContainerId;
 import com.dtstack.taier.script.util.DebugUtil;
 import com.dtstack.taier.script.util.KrbUtils;
 import com.dtstack.taier.script.util.Utilities;
-import org.apache.commons.lang.StringUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.hadoop.fs.FileSystem;
 import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.net.NetUtils;

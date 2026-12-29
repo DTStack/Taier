@@ -195,13 +195,14 @@ public abstract class AbstractTaskSaver implements ITaskSaver {
                     && !task.getId().equals(taskVO.getId())) {
                 throw new TaierDefineException(ErrorCode.NAME_ALREADY_EXIST);
             }
-            developTaskParamService.checkParams(taskVO.getSqlText(), taskVO.getTaskVariables());
+            developTaskService.checkTaskParams(taskVO);
             updateTask(taskVO);
 
         } else {
             if (Objects.nonNull(task)) {
                 throw new TaierDefineException(ErrorCode.NAME_ALREADY_EXIST);
             }
+            developTaskService.checkChainTaskParams(taskVO, false);
             addTask(taskVO);
         }
         developTaskParamService.addOrUpdateTaskParam(taskVO.getTaskVariables(), taskVO.getId());

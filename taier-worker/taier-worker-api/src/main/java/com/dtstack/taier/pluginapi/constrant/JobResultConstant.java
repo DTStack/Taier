@@ -33,6 +33,8 @@ public class JobResultConstant {
      */
     public static final String FLINK_CHECKPOINT = "checkpoint_interval";
 
+    public static final String SQL_PREVIEW_ROWS = "sqlPreviewRows";
+
     public static final String ARCHIVE = "archiveFsDir";
 
 }

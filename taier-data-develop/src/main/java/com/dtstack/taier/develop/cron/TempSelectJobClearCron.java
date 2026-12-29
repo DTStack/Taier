@@ -27,6 +27,7 @@ import com.dtstack.taier.develop.datasource.convert.load.SourceLoaderService;
 import com.dtstack.taier.develop.service.develop.IJdbcService;
 import com.dtstack.taier.pluginapi.leader.LeaderNode;
 import org.apache.commons.collections.CollectionUtils;
+import org.apache.commons.lang.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -97,11 +98,13 @@ public class TempSelectJobClearCron {
         switch (taskType) {
             case SPARK_SQL:
             case HIVE_SQL:
-                String dropSql = "drop table " + selectSql.getTempTableName();
-                try {
-                    dropTempTable(dropSql, selectSql.getDatasourceId());
-                } catch (Exception e) {
-                    LOGGER.error("datasource sql delete temp table ", e);
+                if (StringUtils.isNotBlank(selectSql.getTempTableName())) {
+                    String dropSql = "drop table " + selectSql.getTempTableName();
+                    try {
+                        dropTempTable(dropSql, selectSql.getDatasourceId());
+                    } catch (Exception e) {
+                        LOGGER.error("datasource sql delete temp table ", e);
+                    }
                 }
                 developSelectSqlMapper.deleteById(selectSql.getId());
                 return true;

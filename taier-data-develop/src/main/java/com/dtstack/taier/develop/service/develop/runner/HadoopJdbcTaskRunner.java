@@ -331,8 +331,12 @@ public abstract class HadoopJdbcTaskRunner extends JdbcTaskRunner {
 
     @Override
     public BuildSqlVO buildSql(ParseResult parseResult, Long userId, Task task) {
+        return buildSql(parseResult, userId, task, TEMP_TABLE_PREFIX);
+    }
+
+    protected BuildSqlVO buildSql(ParseResult parseResult, Long userId, Task task, String tempTablePrefix) {
         String originSql = parseResult.getStandardSql();
-        String tempTable = TEMP_TABLE_PREFIX + System.nanoTime();
+        String tempTable = tempTablePrefix + System.nanoTime();
         if (StringUtils.isEmpty(originSql)) {
             return null;
         }

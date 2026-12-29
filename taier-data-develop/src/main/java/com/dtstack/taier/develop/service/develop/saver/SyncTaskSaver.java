@@ -140,7 +140,7 @@ public class SyncTaskSaver extends AbstractTaskSaver {
                     throw new TaierDefineException("Job是不是JSON格式,异常: " + e.getMessage());
                 }
                 if (Objects.equals(taskResourceParam.getTaskType(), EScheduleJobType.SYNC.getVal())) {
-                    developTaskParamService.checkParams(sqlText, taskResourceParam.getTaskVariables());
+                    developTaskParamService.checkSyncParams(sqlText, taskResourceParam.getTaskVariables(), taskResourceParam.getChainParams());
                 }
                 taskResourceParam.setSqlText(sqlText);
             } else {

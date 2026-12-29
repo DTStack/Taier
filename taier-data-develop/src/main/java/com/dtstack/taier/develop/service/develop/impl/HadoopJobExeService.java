@@ -90,7 +90,7 @@ public class HadoopJobExeService {
         //todo checkSyncJobParams为什么要异常hadoopConfig
         if (Objects.equals(task.getTaskType(), EScheduleJobType.SYNC.getVal())) {
             List<DevelopTaskParam> taskParam = developTaskParamService.getTaskParam(task.getId());
-            developTaskParamService.checkParams(developTaskParamService.checkSyncJobParams(job), taskParam);
+            developTaskParamService.checkSyncParams(developTaskParamService.checkSyncJobParams(job), taskParam, task.getChainParams());
         }
         actionParam.put("job", job);
         //设置写数据源的具体类型

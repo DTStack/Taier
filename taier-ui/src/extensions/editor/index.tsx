@@ -35,7 +35,6 @@ import type { CatalogueDataProps, IOfflineTaskProps } from '@/interface';
 import { IComputeType } from '@/interface';
 import { isEditing } from '@/pages/editor/workflow';
 import { editorActionBarService, executeService, taskParamsService,taskRenderService } from '@/services';
-import type { IParamsProps } from '@/services/taskParamsService';
 import taskSaveService from '@/services/taskSaveService';
 import viewStoreService from '@/services/viewStoreService';
 import { createSQLProposals, prettierJSONstring } from '@/utils';
@@ -230,45 +229,17 @@ function emitEvent() {
 }
 
 const updateTaskVariables = debounce((tab: molecule.model.IEditorTab<any>) => {
-    // 不同的任务需要解析不同的字段来获取自定义参数
-    const currentData: IOfflineTaskProps & { value?: string } = tab.data;
-    let sqlText = '';
-    switch (currentData.taskType) {
-        case TASK_TYPE_ENUM.SYNC:
-            // 需要从以下属性中解析出参数
-            sqlText = `
-				${currentData.sourceMap.where}
-				${currentData.sourceMap.partition}
-				${currentData.sourceMap.column?.map((col) => `${col.key || col.index}\n${col.value || ''}`).join('\n')}
-				${currentData.sourceMap.path}
-				${currentData.targetMap?.preSql || ''}
-				${currentData.targetMap?.postSql || ''}
-				${currentData.targetMap?.partition || ''}
-				${currentData.targetMap?.fileName || ''}
-				${currentData.targetMap?.path || ''}
-				`;
-            break;
-        default:
-            sqlText = currentData.value || '';
-            break;
-    }
-    const nextVariables = taskParamsService.matchTaskParams(sqlText);
-    const preVariables: Partial<IParamsProps>[] = currentData?.taskVariables || [];
+    const groupId = molecule.editor.getGroupIdByTab(tab.id);
+    if (groupId == null) return;
+    const currentTab = molecule.editor.getTabById(tab.id, groupId);
+    if (!currentTab) return;
 
-    // Prevent reset the value of the exist params
-    const data = nextVariables.map((i) => {
-        const existedVar = preVariables.find((v) => v.paramName === i.paramName);
-        if (existedVar) {
-            return existedVar;
-        }
-        return i;
-    });
-
+    const currentData = currentTab.data as IOfflineTaskProps & { value?: string };
     molecule.editor.updateTab({
         id: tab.id,
         data: {
             ...currentData,
-            taskVariables: data,
+            taskVariables: taskParamsService.getTaskVariables(currentData),
         },
     });
 }, 300);

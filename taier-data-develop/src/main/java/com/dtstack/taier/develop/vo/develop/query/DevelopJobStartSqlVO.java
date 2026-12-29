@@ -45,6 +45,17 @@ public class DevelopJobStartSqlVO extends DtInsightAuthParam {
     @ApiModelProperty(value = "任务环境参数", example = "1", required = true)
     private String taskParams;
 
+    /** 本次试跑的链路参数配置。 */
+    private String chainParams;
+
+    public String getChainParams() {
+        return chainParams;
+    }
+
+    public void setChainParams(String chainParams) {
+        this.chainParams = chainParams;
+    }
+
     @Override
     public Long getUserId() {
         return userId;

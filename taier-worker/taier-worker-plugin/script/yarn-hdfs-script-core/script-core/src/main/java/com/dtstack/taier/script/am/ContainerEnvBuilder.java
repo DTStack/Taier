@@ -24,7 +24,7 @@ import com.dtstack.taier.script.api.ScriptConstants;
 import com.dtstack.taier.script.common.AppEnvConstant;
 import com.dtstack.taier.script.common.SecurityUtil;
 import com.dtstack.taier.script.util.Utilities;
-import org.apache.commons.lang.StringUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.apache.hadoop.conf.Configuration;

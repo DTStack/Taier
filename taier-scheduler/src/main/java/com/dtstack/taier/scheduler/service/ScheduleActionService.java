@@ -68,6 +68,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.io.IOException;
 import java.text.ParseException;
@@ -124,6 +125,9 @@ public class ScheduleActionService {
     @Autowired
     private DataxService dataxService;
 
+    @Autowired
+    private ScheduleChainParamService scheduleChainParamService;
+
     private final ObjectMapper objMapper = new ObjectMapper();
 
     private static final PropertyFilter propertyFilter = (object, name, value) ->
@@ -163,15 +167,18 @@ public class ScheduleActionService {
     private void runJobFail(ParamActionExt paramActionExt, Exception e, String jobId) {
         LOGGER.error("Job ：" + jobId + " submit error ", e);
         ScheduleJob scheduleJob = scheduleJobService.getByJobId(jobId);
+        boolean chainOutput = Boolean.TRUE.equals(paramActionExt.getChainOutput());
         if (scheduleJob == null) {
             //新job 任务
             scheduleJob = buildScheduleJob(paramActionExt);
             scheduleJob.setStatus(TaskStatus.SUBMITFAILD.getStatus());
             scheduleJobService.insert(scheduleJob);
-        } else {
-            //直接失败
-            scheduleJobService.jobFail(jobId, TaskStatus.SUBMITFAILD.getStatus(), GenerateErrorMsgUtil.generateErrorMsg(e.getMessage()));
+            if (!chainOutput) {
+                return;
+            }
         }
+        scheduleJobService.jobFail(jobId, TaskStatus.SUBMITFAILD.getStatus(),
+                GenerateErrorMsgUtil.generateErrorMsg(e.getMessage()), chainOutput);
     }
 
     /**
@@ -183,6 +190,7 @@ public class ScheduleActionService {
      * @return
      * @throws Exception
      */
+    @Transactional(rollbackFor = Exception.class)
     public ParamActionExt paramActionExt(ScheduleTaskShade task, String jobId, String flowJobId) throws Exception {
         if (StringUtils.isBlank(jobId)) {
             jobId = this.generateUniqueSign();
@@ -286,6 +294,13 @@ public class ScheduleActionService {
         IPipeline pipeline = null;
         String pipelineConfig = null;
         List<ScheduleTaskParamShade> taskParamsToReplace = JSONObject.parseArray((String) actionParam.get("taskParamsToReplace"), ScheduleTaskParamShade.class);
+        actionParam.remove("chainOutput");
+        // 已提交任务的运行配置包含链路定义。历史任务或空配置直接走原有执行链路。
+        String chainParams = (String) actionParam.get("chainParams");
+        if (StringUtils.isNotBlank(chainParams) && CollectionUtils.isNotEmpty(JSON.parseArray(chainParams))) {
+            scheduleChainParamService.prepare(scheduleJob, actionParam, taskParamsToReplace);
+        }
+        actionParam.remove("chainParams");
 
         if (actionParam.containsKey(PipelineBuilder.pipelineKey)) {
             pipelineConfig = (String) actionParam.get(PipelineBuilder.pipelineKey);

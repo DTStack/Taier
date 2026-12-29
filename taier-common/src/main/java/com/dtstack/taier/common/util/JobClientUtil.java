@@ -36,6 +36,7 @@ public class JobClientUtil {
     public static JobClient conversionJobClient(ParamAction paramAction) throws IOException {
         JobClient jobClient = new JobClient();
         jobClient.setSql(paramAction.getSqlText());
+        jobClient.setChainOutput(paramAction.getChainOutput());
         jobClient.setTaskParams(paramAction.getTaskParams());
         jobClient.setJobName(paramAction.getName());
         jobClient.setJobId(paramAction.getJobId());

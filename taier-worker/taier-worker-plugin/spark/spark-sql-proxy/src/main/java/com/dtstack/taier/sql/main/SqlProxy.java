@@ -24,6 +24,7 @@ import com.google.common.base.Charsets;
 import org.apache.commons.lang.StringUtils;
 import org.apache.log4j.Level;
 import org.apache.spark.SparkConf;
+import org.apache.spark.sql.SaveMode;
 import org.apache.spark.sql.SparkSession;
 import org.codehaus.jackson.map.ObjectMapper;
 import org.slf4j.Logger;
@@ -33,6 +34,8 @@ import java.io.UnsupportedEncodingException;
 import java.net.URLDecoder;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * spark sql 代理执行类
@@ -57,6 +60,9 @@ public class SqlProxy {
     private static final String LOG_LEVEL_KEY = "logLevel";
 
     private static final String SPARK_SESSION_CONF_KEY = "sparkSessionConf";
+
+    private static final Pattern ORC_OUTPUT = Pattern.compile(
+            "(?is)^output\\s+directory\\s+'([^']+)'\\s+stored\\s+as\\s+orc\\s+(.+)$");
 
     public void runJob(String submitSql, String appName, String logLevel, SparkConf conf){
 
@@ -83,7 +89,13 @@ public class SqlProxy {
                 continue;
             }
             logger.info("processed sql statement {}", sql);
-            spark.sql(sql);
+            // 导出查询与主 SQL 共用会话，计算结果覆盖当前实例的输出目录。
+            Matcher output = ORC_OUTPUT.matcher(sql.trim());
+            if (output.matches()) {
+                spark.sql(output.group(2)).write().mode(SaveMode.Overwrite).orc(output.group(1));
+            } else {
+                spark.sql(sql);
+            }
         }
 
         spark.close();

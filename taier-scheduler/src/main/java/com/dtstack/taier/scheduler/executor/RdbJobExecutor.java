@@ -20,6 +20,9 @@ package com.dtstack.taier.scheduler.executor;
 
 import com.alibaba.fastjson.JSONObject;
 import com.dtstack.taier.common.enums.EJobCacheStage;
+import com.dtstack.taier.common.enums.EScheduleJobType;
+import com.dtstack.taier.common.enums.EScheduleType;
+import com.dtstack.taier.common.env.EnvironmentContext;
 import com.dtstack.taier.common.source.SourceDTOLoader;
 import com.dtstack.taier.datasource.api.base.ClientCache;
 import com.dtstack.taier.datasource.api.client.IClient;
@@ -27,10 +30,13 @@ import com.dtstack.taier.datasource.api.dto.SqlQueryDTO;
 import com.dtstack.taier.datasource.api.dto.source.ISourceDTO;
 import com.dtstack.taier.datasource.api.dto.source.RdbmsSourceDTO;
 import com.dtstack.taier.pluginapi.JobClient;
+import com.dtstack.taier.pluginapi.constrant.JobResultConstant;
 import com.dtstack.taier.pluginapi.enums.TaskStatus;
 import com.dtstack.taier.pluginapi.pojo.JudgeResult;
 import com.dtstack.taier.pluginapi.util.RetryUtil;
 import com.dtstack.taier.scheduler.jobdealer.JobDealer;
+import com.dtstack.taier.scheduler.service.ChainParamSupport;
+import com.dtstack.taier.scheduler.service.ScheduleChainParamService;
 import com.dtstack.taier.scheduler.service.ScheduleJobCacheService;
 import com.dtstack.taier.scheduler.service.ScheduleJobExpandService;
 import com.dtstack.taier.scheduler.service.ScheduleJobService;
@@ -38,6 +44,10 @@ import org.jetbrains.annotations.NotNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationContext;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 
 /**
  * rdb executor
@@ -60,12 +70,18 @@ public class RdbJobExecutor {
 
     private final SourceDTOLoader sourceDTOLoader;
 
+    private final EnvironmentContext environmentContext;
+
+    private final ScheduleChainParamService scheduleChainParamService;
+
     public RdbJobExecutor(ApplicationContext applicationContext, String jobResource) {
         this.jobDealer = applicationContext.getBean(JobDealer.class);
         this.scheduleJobService = applicationContext.getBean(ScheduleJobService.class);
         this.scheduleJobExpandService = applicationContext.getBean(ScheduleJobExpandService.class);
         this.scheduleJobCacheService = applicationContext.getBean(ScheduleJobCacheService.class);
+        this.environmentContext = applicationContext.getBean(EnvironmentContext.class);
         this.sourceDTOLoader = applicationContext.getBean(SourceDTOLoader.class);
+        this.scheduleChainParamService = applicationContext.getBean(ScheduleChainParamService.class);
         Thread.currentThread().setName(jobResource + "-RdbJobExecutor");
     }
 
@@ -92,7 +108,38 @@ public class RdbJobExecutor {
             sourceDTO = rdbmsSourceDTO;
         }
         IClient client = ClientCache.getClient(sourceDTO.getSourceType());
-        client.executeBatchQuery(sourceDTO, SqlQueryDTO.builder().sql(jobClient.getSql()).build());
+        SqlQueryDTO query = SqlQueryDTO.builder().sql(jobClient.getSql()).build();
+        if (EScheduleType.TEMP_JOB.getType().equals(jobClient.getType())
+                && jobClient.getChainOutput() != null
+                && ChainParamSupport.isRdb(jobClient.getTaskType())) {
+            query.setLimit(environmentContext.getSelectLimit());
+            query.setPreviewRows(new ArrayList<>());
+        }
+        if (!Boolean.TRUE.equals(jobClient.getChainOutput())) {
+            client.executeBatchQuery(sourceDTO, query);
+        } else if (EScheduleJobType.HIVE_SQL.getType().equals(jobClient.getTaskType())) {
+            client.executeBatchQuery(sourceDTO, query);
+            scheduleChainParamService.validateOrcOutputs(jobClient.getJobId(), jobClient.getTenantId());
+        } else {
+            Map<String, String> outputSql = scheduleChainParamService.listOutputSql(jobClient.getJobId());
+            if (outputSql.isEmpty()) {
+                client.executeBatchQuery(sourceDTO, query);
+            } else {
+                if (EScheduleJobType.DORIS_SQL.getType().equals(jobClient.getTaskType())) {
+                    ChainParamSupport.validateDorisDatasource(sourceDTO.getSourceType());
+                }
+                Map<String, List<List<String>>> results = client.executeBatchQuery(sourceDTO, query, outputSql);
+                scheduleChainParamService.saveSqlResults(jobClient.getJobId(), outputSql, results);
+            }
+        }
+        if (query.getPreviewRows() != null && !query.getPreviewRows().isEmpty()) {
+            JSONObject extraInfo = JSONObject.parseObject(scheduleJobExpandService.getJobExtraInfo(jobClient.getJobId()));
+            if (extraInfo == null) {
+                extraInfo = new JSONObject();
+            }
+            extraInfo.put(JobResultConstant.SQL_PREVIEW_ROWS, query.getPreviewRows());
+            scheduleJobExpandService.updateExtraInfo(jobClient.getJobId(), extraInfo.toJSONString());
+        }
         try {
             RetryUtil.executeWithRetry(() -> {
                 updateJobStatus(jobClient, TaskStatus.FINISHED.getStatus());
@@ -114,6 +161,10 @@ public class RdbJobExecutor {
 
     private void updateJobStatus(JobClient jobClient, Integer status) {
         LOGGER.info("jobId:{} status :{}", jobClient.getJobId(), status);
-        scheduleJobService.updateJobStatusAndExecTime(jobClient.getJobId(), status);
+        if (Boolean.TRUE.equals(jobClient.getChainOutput())) {
+            scheduleJobService.updateChainJobStatusAndExecTime(jobClient.getJobId(), status);
+        } else {
+            scheduleJobService.updateJobStatusAndExecTime(jobClient.getJobId(), status);
+        }
     }
 }
