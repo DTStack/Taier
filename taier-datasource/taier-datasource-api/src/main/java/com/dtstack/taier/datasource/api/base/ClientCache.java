@@ -20,6 +20,7 @@ package com.dtstack.taier.datasource.api.base;
 
 import com.dtstack.taier.datasource.api.client.IClient;
 import com.dtstack.taier.datasource.api.client.IHdfsFile;
+import com.dtstack.taier.datasource.api.client.IJob;
 import com.dtstack.taier.datasource.api.client.IKafka;
 import com.dtstack.taier.datasource.api.client.IKerberos;
 import com.dtstack.taier.datasource.api.client.IRestful;
@@ -80,6 +81,11 @@ public class ClientCache {
 
     public static IClient getClient(Integer dataSourceType) {
         return getClientByType(IClient.class, dataSourceType);
+    }
+
+    public static IJob getJob(Integer dataSourceType) {
+        // 复用已缓存的 IClient 代理，避免重复应用线程池、超时和重试策略。
+        return new SyncSqlJob(getClient(dataSourceType));
     }
 
     public static void main(String[] args) {

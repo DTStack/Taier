@@ -25,7 +25,6 @@ import com.dtstack.taier.pluginapi.JobClient;
 import com.dtstack.taier.pluginapi.JobIdentifier;
 import com.dtstack.taier.pluginapi.enums.TaskStatus;
 import com.dtstack.taier.pluginapi.pojo.CheckResult;
-import com.dtstack.taier.pluginapi.pojo.FileResult;
 import com.dtstack.taier.pluginapi.pojo.JobResult;
 import com.dtstack.taier.pluginapi.pojo.JudgeResult;
 import com.dtstack.taier.pluginapi.util.PublicUtil;
@@ -41,7 +40,7 @@ import java.util.List;
 import java.util.Map;
 
 @Component
-public class WorkerOperator {
+public class WorkerOperator implements TaskOperator {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(WorkerOperator.class);
 
@@ -88,16 +87,20 @@ public class WorkerOperator {
         return null;
     }
 
+    @Override
     public JudgeResult judgeSlots(JobClient jobClient) throws Exception {
         this.buildPluginInfo(jobClient);
         return clientOperator.judgeSlots(jobClient);
     }
 
+    @Override
     public JobResult submitJob(JobClient jobClient) throws Exception {
+        jobClient.doStatusCallBack(TaskStatus.COMPUTING.getStatus());
         this.buildPluginInfo(jobClient);
         return clientOperator.submitJob(jobClient);
     }
 
+    @Override
     public TaskStatus getJobStatus(JobIdentifier jobIdentifier) {
         TaskStatus status = clientOperator.getJobStatus(this.getPluginInfo(jobIdentifier), jobIdentifier);
         if (null == status) {
@@ -106,6 +109,7 @@ public class WorkerOperator {
         return status;
     }
 
+    @Override
     public String getEngineLog(JobIdentifier jobIdentifier) {
         String engineLog = clientOperator.getEngineLog(this.getPluginInfo(jobIdentifier), jobIdentifier);
         if (null == engineLog) {
@@ -130,6 +134,7 @@ public class WorkerOperator {
         return checkPoints;
     }
 
+    @Override
     public JobResult stopJob(JobClient jobClient) throws Exception {
         this.buildPluginInfo(jobClient);
         return clientOperator.stopJob(jobClient);

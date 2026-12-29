@@ -488,7 +488,7 @@ public class ScheduleActionService {
             String engineLog = jobRetry.getEngineLog();
             if (StringUtils.isBlank(jobRetry.getEngineLog())) {
                 engineLog = jobDealer.getAndUpdateEngineLog(jobId, jobRetry.getEngineJobId(), jobRetry.getApplicationId(), scheduleJob.getTenantId());
-                if (engineLog != null) {
+                if (StringUtils.isNotBlank(engineLog)) {
                     LOGGER.info("engineJobRetryDao.updateEngineLog id:{}, jobId:{}, engineLog:{}", jobRetry.getId(), jobRetry.getJobId(), engineLog);
                     jobRetry.setEngineLog(engineLog);
                     engineJobRetryMapper.updateById(jobRetry);

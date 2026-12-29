@@ -20,11 +20,15 @@ package com.dtstack.taier.datasource.api.dto;
 
 import com.alibaba.fastjson.JSONObject;
 import com.google.common.base.Strings;
+import lombok.Getter;
+import lombok.Setter;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.Serializable;
+import java.util.List;
+import java.util.Map;
 
 /**
  * 专门提供给job接口使用的返回类
@@ -41,6 +45,16 @@ public class JobResult implements Serializable {
     public static final String MSG_INFO = "msg_info";
     private JSONObject json = new JSONObject();
     private JSONObject extraInfoJson = new JSONObject();
+
+    /** 临时查询预览，首行为列名。 */
+    @Getter
+    @Setter
+    private List<List<String>> previewRows;
+
+    /** 具名输出查询的结果，仅包含数据行。 */
+    @Getter
+    @Setter
+    private Map<String, List<List<String>>> outputResults;
 
     public JobResult() {
     }

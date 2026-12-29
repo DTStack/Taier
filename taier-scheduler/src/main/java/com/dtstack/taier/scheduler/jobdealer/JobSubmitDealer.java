@@ -25,7 +25,6 @@ import com.dtstack.taier.common.enums.EJobClientType;
 import com.dtstack.taier.common.enums.EScheduleJobType;
 import com.dtstack.taier.common.env.EnvironmentContext;
 import com.dtstack.taier.common.exception.ClientAccessException;
-import com.dtstack.taier.common.exception.DtCenterDefException;
 import com.dtstack.taier.common.exception.TaierDefineException;
 import com.dtstack.taier.common.exception.WorkerAccessException;
 import com.dtstack.taier.common.queue.DelayBlockingQueue;
@@ -41,8 +40,9 @@ import com.dtstack.taier.pluginapi.exception.ClientArgumentException;
 import com.dtstack.taier.pluginapi.metrics.DynamicMetricsThreadPoolUtil;
 import com.dtstack.taier.pluginapi.pojo.JobResult;
 import com.dtstack.taier.pluginapi.pojo.JudgeResult;
-import com.dtstack.taier.scheduler.WorkerOperator;
-import com.dtstack.taier.scheduler.executor.RdbJobExecutor;
+import com.dtstack.taier.pluginapi.util.RetryUtil;
+import com.dtstack.taier.scheduler.OperatorDistributor;
+import com.dtstack.taier.scheduler.TaskOperator;
 import com.dtstack.taier.scheduler.jobdealer.bo.SimpleJobDelay;
 import com.dtstack.taier.scheduler.jobdealer.cache.ShardCache;
 import com.dtstack.taier.scheduler.server.JobPartitioner;
@@ -50,6 +50,7 @@ import com.dtstack.taier.scheduler.server.queue.GroupInfo;
 import com.dtstack.taier.scheduler.server.queue.GroupPriorityQueue;
 import com.dtstack.taier.scheduler.service.ScheduleJobCacheService;
 import com.dtstack.taier.scheduler.service.ScheduleJobExpandService;
+import com.dtstack.taier.scheduler.service.ScheduleJobService;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -60,7 +61,6 @@ import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.PriorityBlockingQueue;
-import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
@@ -79,7 +79,8 @@ public class JobSubmitDealer implements Runnable {
     private static LinkedBlockingQueue<JobClient> submittedQueue = new LinkedBlockingQueue<>();
 
     private JobPartitioner jobPartitioner;
-    private WorkerOperator workerOperator;
+    private final OperatorDistributor operatorDistributor;
+    private final ScheduleJobService scheduleJobService;
     private ScheduleJobCacheService ScheduleJobCacheService;
     private ShardCache shardCache;
 
@@ -100,16 +101,14 @@ public class JobSubmitDealer implements Runnable {
     private JudgeResult workerNotFindResult = JudgeResult.notOk("worker not find");
     private ExecutorService jobSubmitConcurrentService;
     private ScheduleJobExpandService scheduleJobExpandService;
-    private ApplicationContext applicationContext;
-    private RdbJobExecutor rdbJobExecutor;
 
     public JobSubmitDealer(String localAddress, GroupPriorityQueue priorityQueue, ApplicationContext applicationContext) {
         this.jobPartitioner = applicationContext.getBean(JobPartitioner.class);
-        this.workerOperator = applicationContext.getBean(WorkerOperator.class);
+        this.operatorDistributor = applicationContext.getBean(OperatorDistributor.class);
+        this.scheduleJobService = applicationContext.getBean(ScheduleJobService.class);
         this.ScheduleJobCacheService = applicationContext.getBean(ScheduleJobCacheService.class);
         this.shardCache = applicationContext.getBean(ShardCache.class);
         this.scheduleJobExpandService = applicationContext.getBean(ScheduleJobExpandService.class);
-        this.applicationContext = applicationContext;
         EnvironmentContext environmentContext = applicationContext.getBean(EnvironmentContext.class);
         if (null == priorityQueue) {
             throw new TaierDefineException("priorityQueue must not null.");
@@ -146,8 +145,6 @@ public class JobSubmitDealer implements Runnable {
                 0,
                 this.getClass().getSimpleName() + "_" + jobResource + "_JobSubmitConcurrent",
                 new BlockCallerPolicy(), false);
-
-        rdbJobExecutor = new RdbJobExecutor(applicationContext, jobResource);
     }
 
     private class RestartJobProcessor implements Runnable {
@@ -332,48 +329,35 @@ public class JobSubmitDealer implements Runnable {
     }
 
     private void submitJob(JobClient jobClient) {
-        // 判断是不是 rdbms 任务
-        EJobClientType jobClientType = EJobClientType.getJobClientTypeByTask(jobClient.getTaskType());
-        switch (jobClientType) {
-            case DATASOURCE_PLUGIN:
-                submitRdbJob(jobClient);
-                return;
-            case WORKER_PLUGIN:
-                submitEngineJob(jobClient);
-                return;
-            default:
-                throw new DtCenterDefException(String.format("task type [%s] is not support.", jobClient.getTaskType()));
-        }
-    }
-
-    private void submitEngineJob(JobClient jobClient) {
-        JobResult jobResult;
+        TaskOperator operator = operatorDistributor.getOperator(jobClient.getTaskType());
         try {
             // 判断资源
-            JudgeResult judgeResult = workerOperator.judgeSlots(jobClient);
+            JudgeResult judgeResult = operator.judgeSlots(jobClient);
             if (JudgeResult.JudgeType.OK == judgeResult.getResult()) {
-                LOGGER.info("jobId:{} taskType:{} submit to engine start.", jobClient.getJobId(), jobClient.getTaskType());
-
-                jobClient.doStatusCallBack(TaskStatus.COMPUTING.getStatus());
-
-                // 提交任务
-                jobResult = workerOperator.submitJob(jobClient);
-
-                if (EScheduleJobType.FLINK_SQL.getType().equals(jobClient.getTaskType())) {
-                    saveArchiveFsDir(jobClient, jobResult);
+                LOGGER.info("jobId:{} taskType:{} submit start.", jobClient.getJobId(), jobClient.getTaskType());
+                // RDB 同步执行结束后直接返回 FINISHED，不经过 JobSubmittedDealer，需在执行前登记提交信息。
+                // TODO RDB 改为异步提交并返回 SUBMITTED 后，删除此分支，交由 JobSubmittedDealer 统一登记。
+                if (EJobClientType.getJobClientTypeByTask(jobClient.getTaskType()) == EJobClientType.DATASOURCE_PLUGIN) {
+                    String jobId = jobClient.getJobId();
+                    String submitLog = com.dtstack.taier.datasource.api.dto.JobResult.createSuccessResult(jobId).getJsonStr();
+                    scheduleJobService.updateJobSubmitSuccess(jobId, jobId, null);
+                    scheduleJobExpandService.updateExtraInfoAndLog(jobId, null, submitLog, null);
+                    ScheduleJobCacheService.updateStage(jobId, EJobCacheStage.SUBMITTED.getStage(), localAddress, jobClient.getPriority(), null);
                 }
-                if (LOGGER.isDebugEnabled()) {
-                    LOGGER.debug("jobId:{} taskType:{} submit jobResult:{}.", jobClient.getJobId(), jobClient.getTaskType(), jobResult);
+                JobResult jobResult = operator.submitJob(jobClient);
+                if (jobResult == null) {
+                    throw new TaierDefineException("Operator returned no job result");
                 }
-
-                jobClient.setEngineTaskId(jobResult.getData(JobResult.EXT_ID_KEY));
-                jobClient.setApplicationId(jobResult.getData(JobResult.JOB_ID_KEY));
-                addToTaskListener(jobClient, jobResult);
-                LOGGER.info("jobId:{} taskType:{} submit to engine end.", jobClient.getJobId(), jobClient.getTaskType());
+                if (jobResult.getStatus() == TaskStatus.FINISHED) {
+                    finishJob(jobClient, jobResult);
+                } else {
+                    handleSubmitResult(jobClient, jobResult);
+                }
+                LOGGER.info("jobId:{} taskType:{} submit end.", jobClient.getJobId(), jobClient.getTaskType());
             } else if (JudgeResult.JudgeType.LIMIT_ERROR == judgeResult.getResult()) {
                 LOGGER.info("jobId:{} taskType:{} submitJob happens system limitError:{}", jobClient.getJobId(), jobClient.getTaskType(), judgeResult.getReason());
                 jobClient.setEngineTaskId(null);
-                jobResult = JobResult.createErrorResult(false, judgeResult.getReason());
+                JobResult jobResult = JobResult.createErrorResult(false, judgeResult.getReason());
                 addToTaskListener(jobClient, jobResult);
             } else if (JudgeResult.JudgeType.EXCEPTION == judgeResult.getResult()) {
                 LOGGER.info("jobId:{} taskType:{} judgeSlots result is exception {}", jobClient.getJobId(), jobClient.getTaskType(), judgeResult.getReason());
@@ -392,25 +376,40 @@ public class JobSubmitDealer implements Runnable {
         }
     }
 
-    private void submitRdbJob(JobClient jobClient) {
-        try {
-            // 提交无状态任务
-            JudgeResult judgeResult = rdbJobExecutor.submitJob(jobClient);
-            // 提交成功
-            if (JudgeResult.JudgeType.OK == judgeResult.getResult()) {
-                LOGGER.info("jobId:{} taskType:{} submit end.", jobClient.getJobId(), jobClient.getTaskType());
-            } else if (JudgeResult.JudgeType.LIMIT_ERROR == judgeResult.getResult()) {
-                LOGGER.info("jobId:{} taskType:{} submitJob happens system limitError:{}", jobClient.getJobId(), jobClient.getTaskType(), judgeResult.getReason());
-                jobClient.setEngineTaskId(null);
-                JobResult jobResult = JobResult.createErrorResult(false, judgeResult.getReason());
-                addToTaskListener(jobClient, jobResult);
-            } else {
-                LOGGER.info("jobId:{} taskType:{} judgeSlots result is false.", jobClient.getJobId(), jobClient.getTaskType());
-                handlerNoResource(jobClient, judgeResult);
+    private void finishJob(JobClient jobClient, JobResult jobResult) {
+        String jobId = jobClient.getJobId();
+        if (jobResult.getExtraInfoJson().containsKey(JobResultConstant.SQL_PREVIEW_ROWS)) {
+            JSONObject extraInfo = JSONObject.parseObject(scheduleJobExpandService.getJobExtraInfo(jobId));
+            if (extraInfo == null) {
+                extraInfo = new JSONObject();
             }
-        } catch (Throwable e) {
-            handlerFailedWithRetry(jobClient, true, e);
+            extraInfo.put(JobResultConstant.SQL_PREVIEW_ROWS, jobResult.getExtraInfoJson().get(JobResultConstant.SQL_PREVIEW_ROWS));
+            scheduleJobExpandService.updateExtraInfo(jobId, extraInfo.toJSONString());
         }
+        // 仅重试状态写回和缓存清理，避免写回失败时再次执行 SQL。
+        try {
+            RetryUtil.executeWithRetry(() -> {
+                if (Boolean.TRUE.equals(jobClient.getChainOutput())) {
+                    scheduleJobService.updateChainJobStatusAndExecTime(jobId, TaskStatus.FINISHED.getStatus());
+                } else {
+                    scheduleJobService.updateJobStatusAndExecTime(jobId, TaskStatus.FINISHED.getStatus());
+                }
+                ScheduleJobCacheService.deleteByJobId(jobId);
+                return null;
+            }, 3, 200, false);
+        } catch (Exception e) {
+            LOGGER.error("jobId:{} taskType:{} failed to persist job completion", jobId, jobClient.getTaskType(), e);
+        }
+    }
+
+    private void handleSubmitResult(JobClient jobClient, JobResult jobResult) {
+        if (EScheduleJobType.FLINK_SQL.getType().equals(jobClient.getTaskType())) {
+            saveArchiveFsDir(jobClient, jobResult);
+        }
+        LOGGER.debug("jobId:{} taskType:{} submit jobResult:{}.", jobClient.getJobId(), jobClient.getTaskType(), jobResult);
+        jobClient.setEngineTaskId(jobResult.getData(JobResult.EXT_ID_KEY));
+        jobClient.setApplicationId(jobResult.getData(JobResult.JOB_ID_KEY));
+        addToTaskListener(jobClient, jobResult);
     }
 
     private void saveArchiveFsDir(JobClient jobClient, JobResult jobResult) {

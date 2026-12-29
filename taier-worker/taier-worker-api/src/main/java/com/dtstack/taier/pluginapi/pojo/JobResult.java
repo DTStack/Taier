@@ -19,7 +19,7 @@
 package com.dtstack.taier.pluginapi.pojo;
 
 import com.alibaba.fastjson.JSONObject;
-import com.dtstack.taier.pluginapi.constrant.JobResultConstant;
+import com.dtstack.taier.pluginapi.enums.TaskStatus;
 import com.dtstack.taier.pluginapi.exception.ExceptionUtil;
 import com.dtstack.taier.pluginapi.util.DateUtil;
 import com.google.common.base.Strings;
@@ -45,6 +45,13 @@ public class JobResult implements Serializable {
 
     private boolean checkRetry;
 
+    /** 提交结果的状态，旧插件返回的结果可能没有此字段。 */
+    private TaskStatus status;
+
+    public TaskStatus getStatus() {
+        return status;
+    }
+
     public static final String JOB_ID_KEY = "appId";
 
     public static final String EXT_ID_KEY = "extId";
@@ -65,33 +72,34 @@ public class JobResult implements Serializable {
     }
 
     public static JobResult createErrorResult(Throwable e){
-        JobResult jobResult = JobResult.newInstance(true);
-        String errMsg = ExceptionUtil.getErrorMessage(e);
-        jobResult.setData(MSG_INFO, addTimeForMsg(errMsg));
-        return jobResult;
+        return createErrorResult(true, e);
     }
 
     public static JobResult createErrorResult(boolean checkRetry, Throwable e){
-        JobResult jobResult = JobResult.newInstance(checkRetry);
-        String errMsg = ExceptionUtil.getErrorMessage(e);
-        jobResult.setData(MSG_INFO, addTimeForMsg(errMsg));
-        return jobResult;
+        return createErrorResult(checkRetry, ExceptionUtil.getErrorMessage(e));
     }
 
     public static JobResult createErrorResult(boolean checkRetry, String errMsg){
         JobResult jobResult = JobResult.newInstance(checkRetry);
+        jobResult.status = TaskStatus.FAILED;
         jobResult.setData(MSG_INFO, addTimeForMsg(errMsg));
         return jobResult;
     }
 
     public static JobResult createErrorResult(String errMsg){
-        JobResult jobResult = JobResult.newInstance(true);
-        jobResult.setData(MSG_INFO, addTimeForMsg(errMsg));
+        return createErrorResult(true, errMsg);
+    }
+
+    public static JobResult createFinishedResult(String engineTaskId) {
+        JobResult jobResult = JobResult.newInstance(false);
+        jobResult.status = TaskStatus.FINISHED;
+        jobResult.setData(EXT_ID_KEY, engineTaskId);
         return jobResult;
     }
 
     public static JobResult createSuccessResult(String taskId){
         JobResult jobResult = JobResult.newInstance(false);
+        jobResult.status = TaskStatus.SUBMITTED;
         jobResult.setData(JOB_ID_KEY, taskId);
         jobResult.setData(MSG_INFO, addTimeForMsg("submit job is success"));
         return jobResult;
