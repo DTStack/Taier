@@ -1317,11 +1317,7 @@ public class ConsoleComponentService {
         componentMapper.deleteById(componentId);
         consoleKerberosMapper.deleteByComponentId(component.getId());
         componentConfigService.deleteComponentConfig(componentId);
-        try {
-            this.updateCache();
-        } catch (Exception e) {
-            LOGGER.error("clear cache error {} ", componentId, e);
-        }
+        this.updateCache();
     }
 
 

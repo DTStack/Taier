@@ -35,6 +35,7 @@ import org.springframework.context.annotation.PropertySource;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
+import java.io.File;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -374,6 +375,28 @@ public class EnvironmentContext implements InitializingBean {
     public String getNodeZkAddress() {
         return nodeZkAddress;
     }
+
+    public boolean isNodeServiceUseElector() {
+        return Boolean.parseBoolean(environment.getProperty("node.service.use.elector", "false"));
+    }
+
+    public String getElectorSourceType() {
+        return environment.getProperty("elector.source.type", "zookeeper");
+    }
+
+    public String getElectorLatchPath() {
+        return environment.getProperty("elector.latch.path", "/taier/leaderLatch");
+    }
+
+    public String getElectorMysqlTableName() {
+        return environment.getProperty("elector.mysql.tableName", "elector_leader_latch");
+    }
+
+    public String getElectorPluginLibsPath() {
+        return environment.getProperty("elector.pluginLibs.path",
+                System.getProperty("user.dir") + File.separator + "electorPlugins" + File.separator + "pluginLibs");
+    }
+
 
     public String getJobGraphBuildCron() {
         return jobGraphBuildCron;

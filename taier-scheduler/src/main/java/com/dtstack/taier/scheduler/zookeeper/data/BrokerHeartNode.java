@@ -28,6 +28,16 @@ public class BrokerHeartNode {
 	private  Long seq;
 	
 	private  Boolean alive;
+	// The elector heartbeat format includes this optional field.
+	private String extraData;
+
+	public String getExtraData() {
+		return extraData;
+	}
+
+	public void setExtraData(String extraData) {
+		this.extraData = extraData;
+	}
 
 	public Long getSeq() {
 		return seq;

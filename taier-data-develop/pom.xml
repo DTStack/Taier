@@ -24,6 +24,12 @@
 
     <dependencies>
         <dependency>
+            <groupId>org.redisson</groupId>
+            <artifactId>redisson</artifactId>
+            <version>3.19.0</version>
+        </dependency>
+
+        <dependency>
             <groupId>com.dtstack.taier</groupId>
             <artifactId>taier-scheduler</artifactId>
             <version>1.0.0</version>

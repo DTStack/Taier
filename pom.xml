@@ -28,13 +28,13 @@
         <taier.datasource.version>1.0.0</taier.datasource.version>
         <frontend-maven-plugin.version>1.12.1</frontend-maven-plugin.version>
         <maven-antrun-plugin.version>3.1.0</maven-antrun-plugin.version>
-
         <node.version>v16.16.0</node.version>
         <yarn.version>v1.22.19</yarn.version>
     </properties>
 
     <modules>
         <module>taier-common</module>
+        <module>taier-elector</module>
         <module>taier-dao</module>
         <module>taier-scheduler</module>
         <module>taier-ui</module>

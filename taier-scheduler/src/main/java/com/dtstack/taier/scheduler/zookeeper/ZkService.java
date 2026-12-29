@@ -25,28 +25,30 @@ import com.dtstack.taier.common.exception.TaierDefineException;
 import com.dtstack.taier.pluginapi.leader.LeaderNode;
 import com.dtstack.taier.pluginapi.leader.LockService;
 import com.dtstack.taier.scheduler.server.FailoverStrategy;
+import com.dtstack.taier.scheduler.server.elector.INodeService;
 import com.dtstack.taier.scheduler.server.listener.HeartBeatCheckListener;
 import com.dtstack.taier.scheduler.server.listener.HeartBeatListener;
 import com.dtstack.taier.scheduler.server.listener.Listener;
 import com.dtstack.taier.scheduler.server.listener.MasterListener;
-import com.dtstack.taier.scheduler.utils.PathUtil;
 import com.dtstack.taier.scheduler.zookeeper.data.BrokerHeartNode;
 import com.dtstack.taier.scheduler.zookeeper.data.BrokersNode;
 import com.google.common.collect.Lists;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.curator.framework.CuratorFramework;
 import org.apache.curator.framework.CuratorFrameworkFactory;
-import org.apache.curator.framework.api.CuratorWatcher;
 import org.apache.curator.framework.recipes.locks.InterProcessMutex;
 import org.apache.curator.retry.ExponentialBackoffRetry;
-import org.apache.zookeeper.data.Stat;
 import org.codehaus.jackson.map.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.InitializingBean;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Component;
+import org.springframework.boot.context.event.ApplicationStartedEvent;
+import org.springframework.context.ApplicationListener;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -60,8 +62,8 @@ import java.util.concurrent.TimeUnit;
  * author: toutian
  * create: 2019/10/22
  */
-@Component
-public class ZkService implements InitializingBean, DisposableBean {
+@Order(Ordered.HIGHEST_PRECEDENCE)
+public class ZkService implements INodeService, InitializingBean, DisposableBean, ApplicationListener<ApplicationStartedEvent> {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(ZkService.class);
 
@@ -82,8 +84,6 @@ public class ZkService implements InitializingBean, DisposableBean {
     private CuratorFramework zkClient;
     private static ObjectMapper objectMapper = new ObjectMapper();
 
-    private final String appPath = "taier";
-
     /**
      * when normal stopped，need trigger Listener close();
      */
@@ -93,7 +93,7 @@ public class ZkService implements InitializingBean, DisposableBean {
     private EnvironmentContext environmentContext;
 
     @Autowired
-    private FailoverStrategy failoverStrategy;
+    private ObjectProvider<FailoverStrategy> failoverStrategyProvider;
 
     private static class LockServiceImpl implements LockService {
 
@@ -153,9 +153,21 @@ public class ZkService implements InitializingBean, DisposableBean {
         checkDistributedConfig();
         initClient();
         zkRegistration();
-
         LeaderNode.getInstance().setLockService(new LockServiceImpl(zkClient, lockNode));
         LeaderNode.getInstance().finishInit();
+
+
+
+    }
+
+    @Override
+    public void onApplicationEvent(ApplicationStartedEvent event) {
+        try {
+            initScheduledExecutorService();
+            LOGGER.info("ZkService heartbeat and election listeners started");
+        } catch (Exception e) {
+            throw new TaierDefineException("Failed to start ZkService listeners", e);
+        }
     }
 
     private void initConfig() {
@@ -179,17 +191,17 @@ public class ZkService implements InitializingBean, DisposableBean {
         createNodeIfNotExists(this.brokersNode, BrokersNode.initBrokersNode());
         createNodeIfNotExists(this.localNode, "");
         createNodeIfNotExists(this.workersNode, new HashSet<>());
+        createLocalBrokerHeartNode();
         // 初始化分布式锁节点
         createNodeIfNotExists(this.lockNode, null);
-        createLocalBrokerHeartNode();
-        initScheduledExecutorService();
         LOGGER.warn("init zk server success...");
     }
 
     private void initScheduledExecutorService() throws Exception {
         listeners.add(new HeartBeatListener(this));
-        String latchPath = String.format("%s/%s", this.distributeRootNode, "masterLatchLock");
-        MasterListener masterListener = new MasterListener(failoverStrategy, zkClient, latchPath, localAddress);
+        FailoverStrategy failoverStrategy = failoverStrategyProvider.getObject();
+        MasterListener masterListener = new MasterListener(failoverStrategy, zkClient,
+                getMasterLatchPath(), localAddress);
         listeners.add(masterListener);
         listeners.add(new HeartBeatCheckListener(masterListener, failoverStrategy, this));
     }
@@ -204,6 +216,7 @@ public class ZkService implements InitializingBean, DisposableBean {
         }
     }
 
+    @Override
     public void updateSynchronizedLocalBrokerHeartNode(String localAddress, BrokerHeartNode source, boolean isCover) {
         String nodePath = String.format("%s/%s/%s", brokersNode, localAddress, HEART_NODE);
         try {
@@ -246,6 +259,7 @@ public class ZkService implements InitializingBean, DisposableBean {
         this.lockNode = String.format("%s/%s", this.distributeRootNode, LOCK_NODE);
     }
 
+    @Override
     public BrokerHeartNode getBrokerHeartNode(String node) {
         try {
             String nodePath = String.format("%s/%s/%s", this.brokersNode, node, HEART_NODE);
@@ -266,6 +280,7 @@ public class ZkService implements InitializingBean, DisposableBean {
         return Lists.newArrayList();
     }
 
+    @Override
     public List<String> getAliveBrokersChildren() {
         List<String> alives = Lists.newArrayList();
         try {
@@ -308,6 +323,18 @@ public class ZkService implements InitializingBean, DisposableBean {
         return localAddress;
     }
 
+    @Override
+    public String getNodeAddress() {
+        return localAddress;
+    }
+
+
+    public String getMasterLatchPath() {
+        return String.format("%s/%s", distributeRootNode, "masterLatchLock");
+    }
+
+
+
     public void disableBrokerHeartNode(String localAddress, boolean stopHealthCheck) {
         BrokerHeartNode disableBrokerHeartNode = BrokerHeartNode.initNullBrokerHeartNode();
         if (stopHealthCheck) {
@@ -327,62 +354,8 @@ public class ZkService implements InitializingBean, DisposableBean {
                 LOGGER.error("", e);
             }
         }
-    }
-
-    /**
-     * 设置 watcher
-     *
-     * @param group          分组
-     * @param key            key
-     * @param curatorWatcher watcher 回调
-     */
-    public void setWatcher(String group, String key, CuratorWatcher curatorWatcher) {
-        String path = PathUtil.getPath(appPath, group, key);
-        try {
-            Stat stat = zkClient.checkExists().forPath(path);
-            if (stat == null) {
-                // 递归创建节点
-                zkClient.create().creatingParentsIfNeeded().forPath(path);
-            }
-            zkClient.checkExists().usingWatcher(curatorWatcher).forPath(path);
-        } catch (Exception e) {
-            LOGGER.error("set watcher fail, path:{}", path, e);
-        }
-    }
-
-    /**
-     * 删除节点
-     *
-     * @param group 分组
-     * @param key   key
-     */
-    public void delete(String group, String key) {
-        String path = PathUtil.getPath(appPath, group, key);
-        try {
-            Stat stat = zkClient.checkExists().forPath(path);
-            if (stat != null) {
-                zkClient.delete().guaranteed().forPath(path);
-            }
-        } catch (Exception e) {
-            LOGGER.error("delete zNode fail, path:{}", path, e);
-        }
-    }
-
-    /**
-     * 删除组节点
-     *
-     * @param group 分组
-     */
-    public void deleteGroup(String group) {
-        String path = PathUtil.getPath(appPath, group);
-        try {
-            Stat stat = zkClient.checkExists().forPath(path);
-            if (stat != null) {
-                // 递归删除节点
-                zkClient.delete().deletingChildrenIfNeeded().forPath(path);
-            }
-        } catch (Exception e) {
-            LOGGER.error("delete group zNode fail, path:{}", path, e);
+        if (zkClient != null) {
+            zkClient.close();
         }
     }
 

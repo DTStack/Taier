@@ -38,7 +38,7 @@ import com.dtstack.taier.scheduler.service.NodeRecoverService;
 import com.dtstack.taier.scheduler.service.ScheduleJobCacheService;
 import com.dtstack.taier.scheduler.service.ScheduleJobOperatorRecordService;
 import com.dtstack.taier.scheduler.service.ScheduleJobService;
-import com.dtstack.taier.scheduler.zookeeper.ZkService;
+import com.dtstack.taier.scheduler.server.elector.INodeService;
 import com.dtstack.taier.scheduler.zookeeper.data.BrokerHeartNode;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
@@ -74,7 +74,7 @@ public class FailoverStrategy {
     private static final Logger LOGGER = LoggerFactory.getLogger(FailoverStrategy.class);
 
     @Autowired
-    private ZkService zkService;
+    private INodeService nodeService;
 
     @Autowired
     private JobPartitioner jobPartitioner;
@@ -109,7 +109,7 @@ public class FailoverStrategy {
 
     private final BlockingQueue<String> queue = new LinkedBlockingDeque<>();
 
-    private final FaultTolerantDealer faultTolerantDealer = new FaultTolerantDealer();
+    private FaultTolerantDealer faultTolerantDealer = new FaultTolerantDealer();
 
     private FailoverStrategy() {
         masterNodeDealer = new ThreadPoolExecutor(2, 2, 0L, TimeUnit.MILLISECONDS,
@@ -127,6 +127,8 @@ public class FailoverStrategy {
                 masterNodeDealer = new ThreadPoolExecutor(2, 2, 0L, TimeUnit.MILLISECONDS,
                         new LinkedBlockingQueue<>(), new CustomThreadFactory(this.getClass().getSimpleName()));
             }
+            // A stopped dealer cannot be restarted after this node regains leadership.
+            faultTolerantDealer = new FaultTolerantDealer();
             masterNodeDealer.submit(faultTolerantDealer);
             masterNodeDealer.submit(new JobGraphChecker());
             LOGGER.warn("---start master node dealer thread------");
@@ -185,7 +187,7 @@ public class FailoverStrategy {
                     faultTolerantRecoverBatchJob(node);
                     faultTolerantRecoverJobCache(node);
 
-                    List<String> aliveNodes = zkService.getAliveBrokersChildren();
+                    List<String> aliveNodes = nodeService.getAliveBrokersChildren();
                     for (String nodeAddress : aliveNodes) {
                         LOGGER.warn("----- nodeAddress:{} masterTriggerNode -----", nodeAddress);
                         if (nodeAddress.equals(environmentContext.getLocalAddress())) {
@@ -210,7 +212,7 @@ public class FailoverStrategy {
     public void faultTolerantRecoverBatchJob(String nodeAddress) {
         try {
             //再次判断broker是否alive
-            BrokerHeartNode brokerHeart = zkService.getBrokerHeartNode(nodeAddress);
+            BrokerHeartNode brokerHeart = nodeService.getBrokerHeartNode(nodeAddress);
             if (brokerHeart.getAlive()) {
                 return;
             }
@@ -247,7 +249,7 @@ public class FailoverStrategy {
             //在迁移任务的时候，可能出现要迁移的节点也宕机了，任务没有正常接收需要再次恢复（由HearBeatCheckListener监控）。
             List<SimpleScheduleJobDTO> jobs = scheduleJobService.listSimpleJobByStatusAddress(0L, TaskStatus.getUnfinishedStatuses(), nodeAddress);
             if (CollectionUtils.isNotEmpty(jobs)) {
-                zkService.updateSynchronizedLocalBrokerHeartNode(nodeAddress, BrokerHeartNode.initNullBrokerHeartNode(), true);
+                nodeService.updateSynchronizedLocalBrokerHeartNode(nodeAddress, BrokerHeartNode.initNullBrokerHeartNode(), true);
             }
 
             LOGGER.warn("----- nodeAddress:{} BatchJob mission end recovery-----", nodeAddress);
@@ -323,7 +325,7 @@ public class FailoverStrategy {
     public void faultTolerantRecoverJobCache(String nodeAddress) {
         try {
             //再次判断broker是否alive
-            BrokerHeartNode brokerHeart = zkService.getBrokerHeartNode(nodeAddress);
+            BrokerHeartNode brokerHeart = nodeService.getBrokerHeartNode(nodeAddress);
             if (brokerHeart.getAlive()) {
                 return;
             }
@@ -360,7 +362,7 @@ public class FailoverStrategy {
             List<ScheduleJobCache> jobCaches = ScheduleJobCacheService.listByStage(0L, nodeAddress, null, null);
             if (CollectionUtils.isNotEmpty(jobCaches)) {
                 //如果尚有任务未迁移完成，重置 nodeAddress 继续恢复
-                zkService.updateSynchronizedLocalBrokerHeartNode(nodeAddress, BrokerHeartNode.initNullBrokerHeartNode(), true);
+                nodeService.updateSynchronizedLocalBrokerHeartNode(nodeAddress, BrokerHeartNode.initNullBrokerHeartNode(), true);
             }
             LOGGER.warn("----- nodeAddress:{} JobCache mission end recovery-----", nodeAddress);
         } catch (Exception e) {
@@ -399,7 +401,7 @@ public class FailoverStrategy {
         if (jobs.isEmpty()) {
             return;
         }
-        List<String> aliveNodes = zkService.getAliveBrokersChildren();
+        List<String> aliveNodes = nodeService.getAliveBrokersChildren();
         int avg = jobs.size() / aliveNodes.size() + 1;
         //任务多节点分发，每个节点要分发的任务量
         Map<String, List<String>> nodeJobs = Maps.newHashMap();

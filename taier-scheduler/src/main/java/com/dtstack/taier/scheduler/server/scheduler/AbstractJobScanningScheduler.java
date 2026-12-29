@@ -30,7 +30,7 @@ import com.dtstack.taier.scheduler.server.scheduler.interceptor.InterceptorInvoc
 import com.dtstack.taier.scheduler.server.scheduler.interceptor.SubmitInterceptor;
 import com.dtstack.taier.scheduler.service.ScheduleJobService;
 import com.dtstack.taier.scheduler.service.ScheduleTaskShadeService;
-import com.dtstack.taier.scheduler.zookeeper.ZkService;
+import com.dtstack.taier.scheduler.server.elector.INodeService;
 import org.apache.commons.collections.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
@@ -57,7 +57,7 @@ public abstract class AbstractJobScanningScheduler implements Scheduler, Applica
     private final Logger LOGGER = LoggerFactory.getLogger(AbstractJobScanningScheduler.class);
 
     @Autowired
-    protected ZkService zkService;
+    protected INodeService nodeService;
 
     @Autowired
     protected EnvironmentContext env;
@@ -101,7 +101,7 @@ public abstract class AbstractJobScanningScheduler implements Scheduler, Applica
             if (!env.isOpenJobSchedule()) {
                 return;
             }
-            String nodeAddress = zkService.getLocalAddress();
+            String nodeAddress = nodeService.getNodeAddress();
             // 1. 获得节点信息
             if (StringUtils.isBlank(nodeAddress)) {
                 return;
