@@ -41,7 +41,8 @@ import com.dtstack.taier.pluginapi.enums.TaskStatus;
 import com.dtstack.taier.pluginapi.pojo.JobResult;
 import com.dtstack.taier.pluginapi.pojo.ParamAction;
 import com.dtstack.taier.pluginapi.util.PublicUtil;
-import com.dtstack.taier.scheduler.WorkerOperator;
+import com.dtstack.taier.scheduler.OperatorDistributor;
+import com.dtstack.taier.scheduler.TaskOperator;
 import com.dtstack.taier.scheduler.jobdealer.bo.StoppedJob;
 import com.dtstack.taier.scheduler.jobdealer.cache.ShardCache;
 import com.dtstack.taier.scheduler.service.ScheduleJobCacheService;
@@ -88,7 +89,7 @@ public class JobStopDealer implements ApplicationListener<ApplicationStartedEven
     private ShardCache shardCache;
 
     @Autowired
-    private WorkerOperator workerOperator;
+    private OperatorDistributor operatorDistributor;
 
     @Autowired
     private ScheduleJobService scheduleJobService;
@@ -350,11 +351,14 @@ public class JobStopDealer implements ApplicationListener<ApplicationStartedEven
 
 
             ParamAction paramAction = PublicUtil.jsonStrToObject(jobCache.getJobInfo(), ParamAction.class);
-            EJobClientType jobClientType = EScheduleJobType.getByTaskType(paramAction.getTaskType()).getJobClientType();
-            if (EJobClientType.DATASOURCE_PLUGIN.equals(jobClientType)) {
+            // 同步 RDB 任务没有可取消的执行句柄。后续支持异步取消时，移除此分支并交给 Operator 处理。
+            if (EJobClientType.getJobClientTypeByTask(paramAction.getTaskType()) == EJobClientType.DATASOURCE_PLUGIN) {
                 return StoppedStatus.NO_OPERATE;
             }
-
+            TaskOperator operator = operatorDistributor.getOperator(paramAction.getTaskType());
+            if (paramAction.getComputeType() == null) {
+                paramAction.setComputeType(jobCache.getComputeType());
+            }
             paramAction.setEngineTaskId(scheduleJob.getEngineJobId());
             paramAction.setApplicationId(scheduleJob.getApplicationId());
             JobClient jobClient = new JobClient(paramAction);
@@ -365,14 +369,10 @@ public class JobStopDealer implements ApplicationListener<ApplicationStartedEven
                 LOGGER.info("jobId:{} stopped success, because of [difference engineJobId].", paramAction.getJobId());
                 return StoppedStatus.STOPPED;
             }
-            JobResult jobResult = workerOperator.stopJob(jobClient);
-            if (jobResult.getCheckRetry()) {
-                LOGGER.info("jobId:{} is retry.", paramAction.getJobId());
-                return StoppedStatus.RETRY;
-            } else {
-                LOGGER.info("jobId:{} is stopping.", paramAction.getJobId());
-                return StoppedStatus.STOPPING;
-            }
+            JobResult jobResult = operator.stopJob(jobClient);
+            StoppedStatus status = jobResult.getCheckRetry() ? StoppedStatus.RETRY : StoppedStatus.STOPPING;
+            LOGGER.info("jobId:{} stop result:{}", paramAction.getJobId(), status);
+            return status;
         }
     }
 

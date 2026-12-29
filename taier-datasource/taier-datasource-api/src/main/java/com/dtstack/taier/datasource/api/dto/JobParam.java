@@ -21,6 +21,8 @@ package com.dtstack.taier.datasource.api.dto;
 import lombok.Builder;
 import lombok.Data;
 
+import java.util.Map;
+
 /**
  * job接口相关入参
  *
@@ -49,6 +51,12 @@ public class JobParam {
     private JobParam.RequestConfig requestConfig;
 
     private String sql;
+
+    /** 临时查询预览行数，未设置时不收集预览。 */
+    private Integer previewLimit;
+
+    /** 与主 SQL 在同一连接中执行的具名输出查询。 */
+    private Map<String, String> outputSql;
 
     /**
      * http连接属性设置

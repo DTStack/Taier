@@ -26,7 +26,6 @@ import com.dtstack.taier.pluginapi.CustomThreadFactory;
 import com.dtstack.taier.pluginapi.JobClient;
 import com.dtstack.taier.pluginapi.pojo.ParamAction;
 import com.dtstack.taier.pluginapi.util.PublicUtil;
-import com.dtstack.taier.scheduler.WorkerOperator;
 import com.dtstack.taier.scheduler.jobdealer.JobDealer;
 import com.dtstack.taier.scheduler.jobdealer.JobSubmitDealer;
 import com.dtstack.taier.scheduler.server.JobPartitioner;
@@ -68,7 +67,6 @@ public class GroupPriorityQueue {
     private ScheduleJobCacheService ScheduleJobCacheService;
     private JobDealer jobDealer;
     private JobPartitioner jobPartitioner;
-    private WorkerOperator workerOperator;
 
     private PriorityBlockingQueue<JobClient> queue = null;
     private JobSubmitDealer jobSubmitDealer = null;
@@ -254,9 +252,6 @@ public class GroupPriorityQueue {
         if (null == jobPartitioner) {
             throw new RuntimeException("jobPartitioner is null.");
         }
-        if (null == workerOperator) {
-            throw new RuntimeException("workerOperator is null.");
-        }
     }
 
     /**
@@ -266,7 +261,6 @@ public class GroupPriorityQueue {
         this.environmentContext = applicationContext.getBean(EnvironmentContext.class);
         this.ScheduleJobCacheService = applicationContext.getBean(ScheduleJobCacheService.class);
         this.jobPartitioner = applicationContext.getBean(JobPartitioner.class);
-        this.workerOperator = applicationContext.getBean(WorkerOperator.class);
 
         this.queueSizeLimited = environmentContext.getQueueSize();
 

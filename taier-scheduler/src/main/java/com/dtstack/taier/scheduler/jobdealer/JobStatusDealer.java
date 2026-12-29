@@ -21,8 +21,6 @@ package com.dtstack.taier.scheduler.jobdealer;
 import com.alibaba.fastjson.JSONObject;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.dtstack.taier.common.BlockCallerPolicy;
-import com.dtstack.taier.common.enums.EJobCacheStage;
-import com.dtstack.taier.common.enums.EJobClientType;
 import com.dtstack.taier.common.enums.EScheduleJobType;
 import com.dtstack.taier.common.enums.EScheduleType;
 import com.dtstack.taier.common.env.EnvironmentContext;
@@ -38,8 +36,9 @@ import com.dtstack.taier.pluginapi.enums.EDeployMode;
 import com.dtstack.taier.pluginapi.enums.TaskStatus;
 import com.dtstack.taier.pluginapi.pojo.ParamAction;
 import com.dtstack.taier.pluginapi.util.PublicUtil;
+import com.dtstack.taier.scheduler.OperatorDistributor;
 import com.dtstack.taier.scheduler.PluginWrapper;
-import com.dtstack.taier.scheduler.WorkerOperator;
+import com.dtstack.taier.scheduler.TaskOperator;
 import com.dtstack.taier.scheduler.enums.EJobLogType;
 import com.dtstack.taier.scheduler.jobdealer.bo.JobLogInfo;
 import com.dtstack.taier.scheduler.jobdealer.bo.JobStatusFrequency;
@@ -109,7 +108,7 @@ public class JobStatusDealer implements Runnable {
     private ScheduleChainParamService scheduleChainParamService;
     private ScheduleJobCacheService scheduleJobCacheService;
     private JobRestartDealer jobRestartDealer;
-    private WorkerOperator workerOperator;
+    private OperatorDistributor operatorDistributor;
     private EnvironmentContext environmentContext;
     private ScheduleJobHistoryMapper scheduleJobHistoryMapper;
     private JobLogDealer jobLogDealer;
@@ -217,13 +216,8 @@ public class JobStatusDealer implements Runnable {
         JobIdentifier jobIdentifier = new JobIdentifier(engineTaskId, appId, jobId, scheduleJob.getTenantId(), taskType, deployMode.getType(),
                 null, MapUtils.isEmpty(pluginInfo) ? null : JSONObject.toJSONString(pluginInfo), paramAction.getComponentVersion(), paramAction.getQueueName());
 
-        TaskStatus taskStatus;
-        EJobClientType jobClientType = EJobClientType.getJobClientTypeByTask(taskType);
-        if(EJobClientType.DATASOURCE_PLUGIN == jobClientType){
-            taskStatus = TaskStatus.FAILED;
-        } else {
-            taskStatus = workerOperator.getJobStatus(jobIdentifier);
-        }
+        TaskOperator operator = operatorDistributor.getOperator(taskType);
+        TaskStatus taskStatus = operator.getJobStatus(jobIdentifier);
 
         if (LOGGER.isDebugEnabled()) {
             LOGGER.debug("------ jobId:{} dealJob status:{}", jobId, taskStatus);
@@ -250,7 +244,7 @@ public class JobStatusDealer implements Runnable {
             Integer status = taskStatus.getStatus();
             // 重试状态 先不更新状态
             boolean isRestart = jobRestartDealer.checkAndRestart(status, scheduleJob, engineJobCache, (job, client) -> jobLogDealer.executeLogRunnable(() -> {
-                String engineLog = workerOperator.getEngineLog(jobIdentifier);
+                String engineLog = operator.getEngineLog(jobIdentifier);
                 jobRestartDealer.jobRetryRecord(job, client, engineLog);
             }));
             if (isRestart) {
@@ -379,7 +373,7 @@ public class JobStatusDealer implements Runnable {
     private void setBean() {
         this.environmentContext = applicationContext.getBean(EnvironmentContext.class);
         this.jobRestartDealer = applicationContext.getBean(JobRestartDealer.class);
-        this.workerOperator = applicationContext.getBean(WorkerOperator.class);
+        this.operatorDistributor = applicationContext.getBean(OperatorDistributor.class);
         this.scheduleJobService = applicationContext.getBean(ScheduleJobService.class);
         this.scheduleChainParamService = applicationContext.getBean(ScheduleChainParamService.class);
         this.clusterService = applicationContext.getBean(ClusterService.class);

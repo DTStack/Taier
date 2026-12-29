@@ -23,10 +23,11 @@ import com.dtstack.taier.common.queue.DelayBlockingQueue;
 import com.dtstack.taier.pluginapi.CustomThreadFactory;
 import com.dtstack.taier.pluginapi.JobIdentifier;
 import com.dtstack.taier.pluginapi.exception.ExceptionUtil;
-import com.dtstack.taier.scheduler.WorkerOperator;
+import com.dtstack.taier.scheduler.OperatorDistributor;
 import com.dtstack.taier.scheduler.enums.EJobLogType;
 import com.dtstack.taier.scheduler.jobdealer.bo.JobLogInfo;
 import com.dtstack.taier.scheduler.service.ScheduleJobExpandService;
+import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -49,7 +50,7 @@ public class JobLogDealer implements ApplicationListener<ApplicationStartedEvent
     private static final Logger LOGGER = LoggerFactory.getLogger(JobLogDealer.class);
 
     @Autowired
-    private WorkerOperator workerOperator;
+    private OperatorDistributor operatorDistributor;
 
     @Autowired
     private ScheduleJobExpandService scheduleJobExpandService;
@@ -99,8 +100,8 @@ public class JobLogDealer implements ApplicationListener<ApplicationStartedEvent
         JobIdentifier jobIdentifier = jobLogInfo.getJobIdentifier();
         String jobId = jobIdentifier.getJobId();
         try {
-            String jobLog = workerOperator.getEngineLog(jobIdentifier);
-            if (jobLog != null) {
+            String jobLog = operatorDistributor.getOperator(jobIdentifier.getTaskType()).getEngineLog(jobIdentifier);
+            if (StringUtils.isNotBlank(jobLog)) {
                 scheduleJobExpandService.updateEngineLog(jobId, jobLog);
             }
         } catch (Throwable e) {

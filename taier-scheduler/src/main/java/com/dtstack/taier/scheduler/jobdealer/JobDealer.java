@@ -33,7 +33,8 @@ import com.dtstack.taier.pluginapi.enums.TaskStatus;
 import com.dtstack.taier.pluginapi.exception.ExceptionUtil;
 import com.dtstack.taier.pluginapi.pojo.ParamAction;
 import com.dtstack.taier.pluginapi.util.PublicUtil;
-import com.dtstack.taier.scheduler.WorkerOperator;
+import com.dtstack.taier.scheduler.OperatorDistributor;
+import com.dtstack.taier.scheduler.TaskOperator;
 import com.dtstack.taier.scheduler.enums.JobPhaseStatus;
 import com.dtstack.taier.scheduler.jobdealer.cache.ShardCache;
 import com.dtstack.taier.scheduler.jobdealer.resource.JobComputeResourcePlain;
@@ -95,7 +96,7 @@ public class JobDealer implements InitializingBean, ApplicationContextAware {
     private JobSubmittedDealer jobSubmittedDealer;
 
     @Autowired
-    private WorkerOperator workerOperator;
+    private OperatorDistributor operatorDistributor;
 
     /**
      * key: jobResource, 计算引擎类型
@@ -263,14 +264,14 @@ public class JobDealer implements InitializingBean, ApplicationContextAware {
                 return "";
             }
             ParamAction paramAction = PublicUtil.jsonStrToObject(engineJobCache.getJobInfo(), ParamAction.class);
+            TaskOperator operator = operatorDistributor.getOperator(paramAction.getTaskType());
             Map<String, Object> pluginInfo = paramAction.getPluginInfo();
             JobIdentifier jobIdentifier = new JobIdentifier(engineJobId, appId, jobId,tenantId,paramAction.getTaskType(),
                     TaskParamsUtils.parseDeployTypeByTaskParams(paramAction.getTaskParams(),engineJobCache.getComputeType()).getType(),
                     null, MapUtils.isEmpty(pluginInfo) ? null : JSONObject.toJSONString(pluginInfo),paramAction.getComponentVersion(), paramAction.getQueueName());
-            //从engine获取log
-            engineLog = workerOperator.getEngineLog(jobIdentifier);
-            if (engineLog != null) {
-                scheduleJobService.updateExpandByJobId(jobId,engineLog,null);
+            engineLog = operator.getEngineLog(jobIdentifier);
+            if (StringUtils.isNotBlank(engineLog)) {
+                scheduleJobService.updateExpandByJobId(jobId, engineLog, null);
             }
         } catch (Throwable e) {
             LOGGER.error("getAndUpdateEngineLog error jobId:{} error:.", jobId, e);
