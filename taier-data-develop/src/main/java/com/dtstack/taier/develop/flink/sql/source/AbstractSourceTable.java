@@ -47,7 +47,7 @@ public abstract class AbstractSourceTable extends AbstractBaseTable {
     @Override
     protected void addBaseParam(Map<String, Object> tableParam) {
         // 区分版本
-        if (FlinkVersion.FLINK_112.equals(getVersion())) {
+        if (getVersion().useNewSqlSyntax()) {
             MapUtil.putIfValueNotNull(tableParam, PARALLELISM_112, getAllParam().getString(SqlConstant.PARALLELISM));
         } else {
             MapUtil.putIfValueNotNull(tableParam, SqlConstant.PARALLELISM, getAllParam().getString(SqlConstant.PARALLELISM));

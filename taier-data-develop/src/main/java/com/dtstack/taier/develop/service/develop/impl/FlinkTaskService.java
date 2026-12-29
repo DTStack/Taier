@@ -437,8 +437,8 @@ public class FlinkTaskService {
                 JSONObject sourceJson = array.getJSONObject(i);
                 String timeColumnFront = sourceJson.getString(KafkaSourceParamEnum.TIME_COLUMN.getFront());
                 if (StringUtils.isNotBlank(timeColumnFront)) {
-                    // flink1.12 默认时间语义是事件时间，之前是机器时间
-                    String timeCharKey = FlinkVersion.FLINK_112.getVersion().equals(versionValue) ?
+                    // 新语法默认时间语义是事件时间，之前是机器时间
+                    String timeCharKey = FlinkVersion.useNewSqlSyntax(versionValue) ?
                             PIPELINE_TIME_CHARACTERISTIC : TIME_CHARACTERISTIC;
                     if (!params.contains(timeCharKey)) {
                         if (timeCharacteristic) {

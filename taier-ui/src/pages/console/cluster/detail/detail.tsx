@@ -5,6 +5,7 @@ import {
     DownloadOutlined,
     LeftOutlined,
     PaperClipOutlined,
+    QuestionCircleOutlined,
     RightOutlined,
     UploadOutlined,
 } from '@ant-design/icons';
@@ -247,7 +248,22 @@ export default function Detail({
         currentTreeNode.versionDictionary !== null &&
         renderVersionPicker();
 
-    const isEmptySider = !configFormItem && !kerberosFormItem && !versionFormItem;
+    const defaultVersionFormItem = currentTreeNode?.componentCode === COMPONENT_TYPE_VALUE.FLINK && (
+        <Form.Item className="sider-formItem" colon={false} labelCol={{ span: 24 }} wrapperCol={{ span: 24 }}>
+            <Form.Item noStyle name="isDefault" valuePropName="checked">
+                <Checkbox>
+                    设置为默认版本
+                    <span onClick={(event) => event.stopPropagation()}>
+                        <Tooltip title="同一集群只能设置一个 Flink 默认版本">
+                            <QuestionCircleOutlined style={{ marginLeft: 4 }} />
+                        </Tooltip>
+                    </span>
+                </Checkbox>
+            </Form.Item>
+        </Form.Item>
+    );
+
+    const isEmptySider = !configFormItem && !kerberosFormItem && !versionFormItem && !defaultVersionFormItem;
 
     /**
      * 把 templateData 的数据做一次 Group 收集
@@ -290,6 +306,7 @@ export default function Detail({
                     <Sider collapsed={collapsed} className="detail-sider">
                         <div className="detail-sider-container">
                             {versionFormItem}
+                            {defaultVersionFormItem}
                             {configFormItem}
                             {kerberosFormItem}
                         </div>

@@ -110,20 +110,15 @@ public class UploadController {
                 }
                 //存储只能配置hdfs
 
-                //todo 参数处理下，第一次保存 deployType 赋值 0
                 Integer deployTypeCode = deployType;
-                if ("1.12-standalone".equals(versionName)) {
-                    deployTypeCode = 0;
-                }
-                if (EComponentType.SCRIPT.equals(componentType)) {
+                if (StringUtils.endsWithIgnoreCase(versionName, "standalone")) {
+                    deployTypeCode = EDeployType.STANDALONE.getType();
+                } else if (StringUtils.endsWithIgnoreCase(versionName, "on-yarn")) {
                     deployTypeCode = EDeployType.YARN.getType();
-                    if ("standalone".equals(versionName)) {
-                        deployTypeCode = EDeployType.STANDALONE.getType();
-                    }
                 }
 
                 return consoleComponentService.addOrUpdateComponent(clusterId, finalComponentConfig, resources,
-                        finalVersionName, kerberosFileName, componentType, EComponentType.HDFS.getTypeCode(), principals, principal, isMetadata, deployTypeCode);
+                        finalVersionName, kerberosFileName, componentType, EComponentType.HDFS.getTypeCode(), principals, principal, isDefault, deployTypeCode);
             }
         }.execute();
 

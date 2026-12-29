@@ -36,6 +36,7 @@ import {
     isHbase,
     isKafka,
     isLowerES,
+    isNewFlinkSqlSyntax,
     isRDB,
     isRedis,
     isS3,
@@ -120,7 +121,7 @@ class TaskSaveService extends GlobalEvent {
                 DATA_SOURCE_ENUM.SQLSERVER,
                 DATA_SOURCE_ENUM.SQLSERVER_2017_LATER,
             ].includes(data.type);
-        const isFlink112 = componentVersion === FLINK_VERSIONS.FLINK_1_12;
+        const isNewSyntax = isNewFlinkSqlSyntax(componentVersion);
 
         return {
             type: [{ required: true, message: '请选择存储类型' }],
@@ -156,7 +157,7 @@ class TaskSaveService extends GlobalEvent {
             'primaryKey-input': [{ required: isRedis(data?.type), message: '请输入主键' }],
             esType: [{ required: isLowerES(data?.type), message: '请输入索引类型' }],
             rowKey: [{ required: isHbase(data?.type), message: '请输入rowKey' }],
-            rowKeyType: [{ required: isHbase(data?.type) && isFlink112, message: '请输入rowKey类型' }],
+            rowKeyType: [{ required: isHbase(data?.type) && isNewSyntax, message: '请输入rowKey类型' }],
             sinkDataType: [{ required: isKafka(data?.type), message: '请选择输出类型！' }],
             updateMode: [{ required: true, message: '请选择更新模式' }],
             primaryKey: [
@@ -186,7 +187,7 @@ class TaskSaveService extends GlobalEvent {
             DATA_SOURCE_ENUM.SQLSERVER,
             DATA_SOURCE_ENUM.SQLSERVER_2017_LATER,
         ].includes(data?.type);
-        const isFlink112 = componentVersion === FLINK_VERSIONS.FLINK_1_12;
+        const isNewSyntax = isNewFlinkSqlSyntax(componentVersion);
 
         return {
             type: [{ required: true, message: '请选择存储类型' }],
@@ -209,7 +210,7 @@ class TaskSaveService extends GlobalEvent {
             primaryKey: [{ required: false, message: '请输入主键' }],
             // 'primaryKey-input': [{ required: isRedis || isMongoDB, message: '请输入主键' }],
             hbasePrimaryKey: [{ required: isHbase(data?.type), message: '请输入主键' }],
-            hbasePrimaryKeyType: [{ required: isHbase(data?.type) && isFlink112, message: '请输入主键类型' }],
+            hbasePrimaryKeyType: [{ required: isHbase(data?.type) && isNewSyntax, message: '请输入主键类型' }],
             cache: [{ required: true, message: '请选择缓存策略' }],
             cacheSize: [{ required: isCacheLRU, message: '请输入缓存大小' }],
             cacheTTLMs: [{ required: isCacheTLLMSReqiured, message: '请输入缓存超时时间' }],
@@ -310,7 +311,7 @@ class TaskSaveService extends GlobalEvent {
                         if (!hbasePrimaryKey) {
                             return `维表${i + 1}中的主键不能为空`;
                         }
-                        if (!hbasePrimaryKeyType && componentVersion === '1.12') {
+                        if (!hbasePrimaryKeyType && isNewFlinkSqlSyntax(componentVersion)) {
                             return `维表${i + 1}中的主键类型不能为空`;
                         }
                         return null;
@@ -330,9 +331,9 @@ class TaskSaveService extends GlobalEvent {
         data: IOfflineTaskProps['source'][number],
         componentVersion?: Valueof<typeof FLINK_VERSIONS>
     ) => {
-        const isFlink112 = componentVersion === FLINK_VERSIONS.FLINK_1_12;
+        const isNewSyntax = isNewFlinkSqlSyntax(componentVersion);
         const haveSchema =
-            isKafka(data?.type) && isAvro(data?.sourceDataType) && componentVersion !== FLINK_VERSIONS.FLINK_1_12;
+            isKafka(data?.type) && isAvro(data?.sourceDataType) && !isNewSyntax;
 
         return {
             type: [{ required: true, message: '请选择类型' }],
@@ -345,16 +346,16 @@ class TaskSaveService extends GlobalEvent {
             timeColumn: [
                 {
                     required:
-                        (!isFlink112 && data?.timeType === SOURCE_TIME_TYPE.EVENT_TIME) ||
-                        (isFlink112 && data?.timeTypeArr?.includes?.(SOURCE_TIME_TYPE.EVENT_TIME)),
+                        (!isNewSyntax && data?.timeType === SOURCE_TIME_TYPE.EVENT_TIME) ||
+                        (isNewSyntax && data?.timeTypeArr?.includes?.(SOURCE_TIME_TYPE.EVENT_TIME)),
                     message: '请选择时间列',
                 },
             ],
             offset: [
                 {
                     required:
-                        (!isFlink112 && data?.timeType === SOURCE_TIME_TYPE.EVENT_TIME) ||
-                        (isFlink112 && data?.timeTypeArr?.includes?.(SOURCE_TIME_TYPE.EVENT_TIME)),
+                        (!isNewSyntax && data?.timeType === SOURCE_TIME_TYPE.EVENT_TIME) ||
+                        (isNewSyntax && data?.timeTypeArr?.includes?.(SOURCE_TIME_TYPE.EVENT_TIME)),
                     message: '请输入最大延迟时间',
                 },
             ],
@@ -365,7 +366,7 @@ class TaskSaveService extends GlobalEvent {
         const params: IOfflineTaskProps & { value?: string } = { ...data };
         params.sqlText = params.value || '';
 
-        if (params.componentVersion === FLINK_VERSIONS.FLINK_1_12 && Array.isArray(params.source)) {
+        if (isNewFlinkSqlSyntax(params.componentVersion) && Array.isArray(params.source)) {
             params.source.forEach((form) => {
                 if (form.timeTypeArr.includes(1)) {
                     form.procTime = form.procTime || 'proc_time';

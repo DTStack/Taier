@@ -37,7 +37,7 @@ public enum ES7SinkParamEnum implements ISqlParamEnum {
     index("index", "index", "index"),
 
     /**
-     * es7索引映射(动态mapping)，flink_1.12 版本暂不支持
+     * es7索引映射(动态mapping)，新语法暂不支持
      */
     index_definition("indexDefinition", "index_definition", null),
 

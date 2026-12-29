@@ -19,6 +19,7 @@
 package com.dtstack.taier.develop.flink.sql.sink;
 
 
+import com.dtstack.taier.develop.enums.develop.FlinkVersion;
 import com.dtstack.taier.develop.flink.sql.core.ISqlParamEnum;
 import com.dtstack.taier.develop.flink.sql.sink.param.ES7SinkParamEnum;
 import org.apache.commons.lang3.StringUtils;
@@ -26,7 +27,6 @@ import org.apache.commons.lang3.StringUtils;
 import java.util.List;
 import java.util.Map;
 
-import static com.dtstack.taier.develop.enums.develop.FlinkVersion.FLINK_112;
 
 
 /**
@@ -49,7 +49,7 @@ public class ES7SinkTable extends AbstractSinkTable {
 
     @Override
     protected void addTableStructureParam(List<String> tableStructure) {
-        if (FLINK_112.equals(version)) {
+        if (version.useNewSqlSyntax()) {
             String id = (String) getAllParam().get(ES7SinkParamEnum.id.getFront());
             if (StringUtils.isNotEmpty(id)) {
                 tableStructure.add(String.format(PRIMARY_KEY_TEMPLATE, id));

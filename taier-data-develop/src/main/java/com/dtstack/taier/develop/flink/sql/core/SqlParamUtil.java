@@ -50,6 +50,7 @@ public class SqlParamUtil {
         }
         switch (flinkVersion) {
             case FLINK_112:
+            case FLINK_116:
                 for (ISqlParamEnum paramEnumBase : sqlParamEnumBases) {
                     MapUtil.putIfValueNotBlank(frontFlinkXKeyMap, paramEnumBase.getFront(), paramEnumBase.getFlink112());
                 }
