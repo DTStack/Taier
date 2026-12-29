@@ -14,13 +14,13 @@
 获取官方镜像：
 
 ~~~bash
-docker pull dtopensource/taier:latest
+docker pull zcswl7961/taier:latest
 ~~~
 
-后续将通过 Docker Hub 提供更新后的 dtopensource/taier:latest 镜像。本地源码的双架构构建能力不等于远端 latest 已完成双架构发布；实际可用平台以该标签发布的 manifest 为准：
+后续将通过 Docker Hub 提供更新后的 zcswl7961/taier:latest 镜像(需要说明：历史 dtopensource/taier:latest 目前不维护，无法推动最新的镜像进去，建议可以使用zcswl7961/taier:latest，个人站点维护)。本地源码的双架构构建能力不等于远端 latest 已完成双架构发布；实际可用平台以该标签发布的 manifest 为准：
 
 ~~~bash
-docker buildx imagetools inspect dtopensource/taier:latest
+docker buildx imagetools inspect zcswl7961/taier:latest
 ~~~
 
 先按实际环境设置 ZK_HOST、MYSQL_HOST、DB_ROOT、DB_PASSWORD 变量，再启动 Web 容器。示例 ZooKeeper 端口为 2181，MySQL 端口为 3306，按实际环境调整：
