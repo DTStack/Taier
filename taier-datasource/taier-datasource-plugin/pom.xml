@@ -30,6 +30,7 @@
         <module>taier-datasource-plugin-hive</module>
         <module>taier-datasource-plugin-hive1</module>
         <module>taier-datasource-plugin-hive3</module>
+        <module>taier-datasource-plugin-kingbase8</module>
         <module>taier-datasource-plugin-kudu</module>
         <module>taier-datasource-plugin-kylin</module>
         <module>taier-datasource-plugin-libra</module>
