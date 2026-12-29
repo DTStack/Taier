@@ -76,7 +76,7 @@ public class TaskJobHistorySearchVO extends DtInsightAuthParam {
         this.orderBy = orderBy;
     }
 
-    @ApiModelProperty(value = "根据什么字段排序", example = "applicationId")
-    private String orderBy = "applicationId";
+    @ApiModelProperty(value = "根据什么字段排序", example = "execStartTime")
+    private String orderBy = "execStartTime";
 
 }

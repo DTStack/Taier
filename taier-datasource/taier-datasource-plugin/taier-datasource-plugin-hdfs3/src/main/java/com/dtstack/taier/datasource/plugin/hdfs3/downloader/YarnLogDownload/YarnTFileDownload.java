@@ -47,6 +47,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * @company: www.dtstack.com
@@ -90,7 +91,7 @@ public class YarnTFileDownload implements IYarnDownloader {
 
     private String currLineValue = "";
 
-    private Integer totalReadByte = 0;
+    private long totalReadByte;
 
     private byte[] buf = new byte[BUFFER_SIZE];
 
@@ -162,8 +163,17 @@ public class YarnTFileDownload implements IYarnDownloader {
         log.info("applicationId:{},jobOwner:{}", appId, jobOwner);
         Path remoteAppLogDir = LogAggregationUtils.getRemoteAppLogDir(
                 remoteRootLogDir, appId, jobOwner, logDirSuffix);
+        FileSystem fs = FileSystem.get(new JobConf(yarnConfiguration));
+        if (!fs.exists(remoteAppLogDir)) {
+            String tfileSuffix = "-tfile";
+            String alternateSuffix = logDirSuffix.endsWith(tfileSuffix)
+                    ? logDirSuffix.substring(0, logDirSuffix.length() - tfileSuffix.length())
+                    : logDirSuffix + tfileSuffix;
+            remoteAppLogDir = LogAggregationUtils.getRemoteAppLogDir(
+                    remoteRootLogDir, appId, jobOwner, alternateSuffix);
+        }
+        checkSize(fs, remoteAppLogDir);
         log.info("applicationId:{},applicationLogPath:{}", appId, remoteAppLogDir.toString());
-        checkSize(remoteAppLogDir.toString());
         try {
             Path qualifiedLogDir = FileContext.getFileContext(configuration).makeQualified(remoteAppLogDir);
             nodeFiles = FileContext.getFileContext(qualifiedLogDir.toUri(), configuration).listStatus(remoteAppLogDir);
@@ -174,12 +184,8 @@ public class YarnTFileDownload implements IYarnDownloader {
         return true;
     }
 
-    private void checkSize(String tableLocation) throws IOException {
-        Path inputPath = new Path(tableLocation);
-        Configuration conf = new JobConf(yarnConfiguration);
-        FileSystem fs = FileSystem.get(conf);
-
-        FileStatus[] fsStatus = fs.listStatus(inputPath);
+    private void checkSize(FileSystem fs, Path remoteAppLogDir) throws IOException {
+        FileStatus[] fsStatus = fs.listStatus(remoteAppLogDir);
         boolean thr = false;
         if (fsStatus == null || fsStatus.length == 0) {
             thr = true;
@@ -194,7 +200,7 @@ public class YarnTFileDownload implements IYarnDownloader {
         }
         if (thr) {
             // 文件大小为0的时候不允许下载，需要重新调用configure接口
-            throw new SourceException("path：" + tableLocation + " size = 0 ");
+            throw new SourceException("path：" + remoteAppLogDir + " size = 0 ");
         }
     }
 
@@ -222,8 +228,14 @@ public class YarnTFileDownload implements IYarnDownloader {
 
     @Override
     public boolean close() throws Exception {
-        if (currValueStream != null) {
-            currValueStream.close();
+        try {
+            if (currValueStream != null) {
+                currValueStream.close();
+            }
+        } finally {
+            if (currReader != null) {
+                currReader.close();
+            }
         }
         return true;
     }
@@ -407,37 +419,39 @@ public class YarnTFileDownload implements IYarnDownloader {
     }
 
 
-    public List<String> getContainersWithKerberos() throws Exception {
-        HashSet<String> containers = new HashSet();
-        if (this.currValueStream != null) {
-            if (this.currFileType.toUpperCase().startsWith("TASKMANAGER")) {
-                containers.add(this.currLogKey.toString());
-            }
-
-            this.currValueStream.close();
+    public List<String> getContainersWithKerberos() throws IOException {
+        Set<String> containers = new HashSet<>();
+        if (currFileStatus != null) {
+            collectTaskManagers(currFileStatus, containers);
         }
+        while (nodeFiles.hasNext()) {
+            collectTaskManagers(nodeFiles.next(), containers);
+        }
+        return new ArrayList<>(containers);
+    }
 
-        while(this.nextStream()) {
-            if (this.currValueStream != null) {
-                this.currFileType = this.currValueStream.readUTF();
-                if (this.currFileType.toUpperCase().startsWith("TASKMANAGER")) {
-                    containers.add(this.currLogKey.toString());
+    private void collectTaskManagers(FileStatus file, Set<String> containers) throws IOException {
+        if (!file.isFile() || file.getPath().getName().endsWith(LogAggregationUtils.TMP_FILE_SUFFIX)) {
+            return;
+        }
+        AggregatedLogFormat.LogReader reader = new AggregatedLogFormat.LogReader(configuration, file.getPath());
+        try {
+            AggregatedLogFormat.LogKey key = new AggregatedLogFormat.LogKey();
+            DataInputStream stream;
+            while ((stream = reader.next(key)) != null) {
+                try (DataInputStream containerStream = stream) {
+                    AggregatedLogFormat.ContainerLogsReader logs = new AggregatedLogFormat.ContainerLogsReader(containerStream);
+                    String logName;
+                    while ((logName = logs.nextLog()) != null) {
+                        if (StringUtils.startsWithIgnoreCase(logName, "taskmanager")) {
+                            containers.add(key.toString());
+                            break;
+                        }
+                    }
                 }
-
-                this.currValueStream.close();
             }
+        } finally {
+            reader.close();
         }
-
-        while(this.nextLogFile()) {
-            if (this.currValueStream != null) {
-                if (this.currFileType.toUpperCase().startsWith("TASKMANAGER")) {
-                    containers.add(this.currLogKey.toString());
-                }
-
-                this.currValueStream.close();
-            }
-        }
-
-        return new ArrayList(containers);
     }
 }

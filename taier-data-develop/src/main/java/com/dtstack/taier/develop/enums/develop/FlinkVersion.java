@@ -27,7 +27,8 @@ package com.dtstack.taier.develop.enums.develop;
  */
 public enum FlinkVersion {
 
-    FLINK_112("1.12", "112");
+    FLINK_112("1.12", "112"),
+    FLINK_116("1.16", "116");
 
     private final String type;
 
@@ -40,5 +41,23 @@ public enum FlinkVersion {
     FlinkVersion(String type, String version) {
         this.type = type;
         this.version = version;
+    }
+
+    public boolean useNewSqlSyntax() {
+        return FLINK_112.equals(this) || FLINK_116.equals(this);
+    }
+
+    public static boolean useNewSqlSyntax(String versionValue) {
+        return FLINK_112.getVersion().equals(versionValue) || FLINK_116.getVersion().equals(versionValue);
+    }
+
+    /** 按版本值取枚举，未识别返回 null */
+    public static FlinkVersion getByVersion(String versionValue) {
+        for (FlinkVersion v : values()) {
+            if (v.version.equals(versionValue)) {
+                return v;
+            }
+        }
+        return null;
     }
 }

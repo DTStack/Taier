@@ -63,7 +63,8 @@ interface IDimensionFormProps {
      */
     tableOptions?: Record<string, string[]>;
     columnsOptions?: IDataColumnsProps[];
-    isFlink112?: boolean;
+    /** 是否使用 1.12 起的新建表语法（1.16 等同 1.12） */
+    isNewSyntax?: boolean;
     onTableSearch?: (
         type: DATA_SOURCE_ENUM,
         sourceId: number,
@@ -92,7 +93,7 @@ export default function DimensionForm({
     schemaOptions = [],
     tableOptions = {},
     columnsOptions = [],
-    isFlink112 = true,
+    isNewSyntax = true,
     onTableSearch,
     onColumnsChange,
 }: IDimensionFormProps) {
@@ -662,7 +663,7 @@ export default function DimensionForm({
                                 <FormItem
                                     label="主键"
                                     tooltip={
-                                        isFlink112 && (
+                                        isNewSyntax && (
                                             <React.Fragment>
                                                 Hbase 表主键字段支持类型可参考&nbsp;
                                                 <a href={HELP_DOC_URL.HBASE} target="_blank" rel="noopener noreferrer">
@@ -678,7 +679,7 @@ export default function DimensionForm({
                                             name={[index, 'hbasePrimaryKey']}
                                             rules={[
                                                 { required: true, message: '请输入主键' },
-                                                isFlink112
+                                                isNewSyntax
                                                     ? {
                                                           pattern: /^\w{1,64}$/,
                                                           message: '只能由字母，数字和下划线组成，且不超过64个字符',
@@ -688,7 +689,7 @@ export default function DimensionForm({
                                         >
                                             <Input placeholder="请输入主键" />
                                         </FormItem>
-                                        {isFlink112 && (
+                                        {isNewSyntax && (
                                             <>
                                                 <span>&nbsp; 类型：</span>
                                                 <FormItem

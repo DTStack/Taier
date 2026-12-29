@@ -18,6 +18,7 @@
 
 package com.dtstack.taier.develop.flink.sql.source;
 
+import com.dtstack.taier.develop.enums.develop.FlinkVersion;
 import com.alibaba.fastjson.JSONObject;
 import com.dtstack.taier.datasource.api.base.ClientCache;
 import com.dtstack.taier.datasource.api.dto.source.ISourceDTO;
@@ -41,7 +42,6 @@ import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import static com.dtstack.taier.develop.enums.develop.FlinkVersion.FLINK_112;
 
 
 /**
@@ -65,7 +65,7 @@ public class KafkaSourceTable extends AbstractSourceTable {
         super.addSelfParam(tableParam);
         List<String> offsetList = new ArrayList<>();
         String offsetValue = getAllParam().getString(KafkaSourceParamEnum.OFFSET_VALUE.getFront());
-        if (FLINK_112.equals(version)) {
+        if (version.useNewSqlSyntax()) {
             if (StringUtils.isNotBlank(getAllParam().getString(KafkaSourceParamEnum.OFFSET_RESET.getFront())) && OffsetModeEnum.SPECIFIC.getFlink112().equals(getAllParam().getString(KafkaSourceParamEnum.OFFSET_RESET.getFront()))) {
                 if (StringUtils.isNotBlank(offsetValue)) {
                     String[] rows = offsetValue.split(NEW_LINE);
@@ -113,7 +113,7 @@ public class KafkaSourceTable extends AbstractSourceTable {
     @Override
     protected void addTableStructureParam(List<String> tableStructure) {
         String timeColumnFront = KafkaSourceParamEnum.TIME_COLUMN.getFront();
-        if (FLINK_112.equals(version)) {
+        if (version.useNewSqlSyntax()) {
             if (StringUtils.isNotBlank(getAllParam().getString(timeColumnFront))) {
                 tableStructure.add(String.format("WATERMARK FOR %s AS %s - INTERVAL '%s'  %s", getAllParam().getString(timeColumnFront), getAllParam().getString(timeColumnFront), getAllParam().getInteger(KafkaSourceParamEnum.OFFSET.getFront()), getAllParam().getString(KafkaSourceParamEnum.OFFSET_UNIT.getFront())));
             }
@@ -149,8 +149,8 @@ public class KafkaSourceTable extends AbstractSourceTable {
         // 处理启动时的偏移量方式
         SqlParamUtil.convertParamValue(getAllParam(), KafkaSourceParamEnum.OFFSET_RESET.getFront(),
                 getVersion(), OffsetModeEnum.values(), true);
-        if (FLINK_112.equals(version)) {
-            // 特殊处理 dt_nest，flink1.12 没有 dt_nest 了
+        if (version.useNewSqlSyntax()) {
+            // 特殊处理 dt_nest，新语法没有 dt_nest 了
             String format = MapUtils.getString(getAllParam(), KafkaSourceParamEnum.SOURCE_DATA_TYPE.getFront());
             if (StringUtils.isBlank(format) || DT_NEST_FORMAT.equals(format)) {
                 getAllParam().put(KafkaSourceParamEnum.SOURCE_DATA_TYPE.getFront(), JSON_FORMAT);

@@ -64,7 +64,7 @@ public class FlinkServerLogService {
 
     private static final Logger logger = LoggerFactory.getLogger(FlinkServerLogService.class);
 
-    private static final String DOWNLOAD_LOG = ConfigConstant.REQUEST_PREFIX + "/download/streamDownload/downloadJobLog?jobId=%s&taskType=%s&taskManagerId=%s";
+    private static final String DOWNLOAD_LOG = ConfigConstant.REQUEST_PREFIX + "/developDownload/downloadFlinkJobLog?jobId=%s&taskManagerId=%s";
 
     /**
      * 针对引擎获取的基本日志可能是String或者json
@@ -129,18 +129,23 @@ public class FlinkServerLogService {
         }
 
         scheduleJobExpand.setLogInfo(logInfo);
+        // 提交中或提交失败时可能没有 Application ID，此时已保存的提交日志仍可预览。
+        if (scheduleJob == null || StringUtils.isBlank(scheduleJob.getApplicationId())) {
+            return new FlinkServerLogVO(scheduleJobExpand, null, "");
+        }
         if (task.getTaskType().equals(EScheduleJobType.DATA_ACQUISITION.getVal())) {
             if (StringUtils.isNotEmpty(scheduleJobExpand.getJobId())) {
                 String engineLog = scheduleJobExpand.getEngineLog() == null ? "" : scheduleJobExpand.getEngineLog() + "\n";
                 //yarn日志下载
-                downLoadUrl = String.format(DOWNLOAD_LOG, task.getJobId(), task.getTaskType(), taskManagerId);
+                downLoadUrl = String.format(DOWNLOAD_LOG, task.getJobId(), taskManagerId);
                 scheduleJobExpand.setEngineLog(engineLog + flinkRuntimeLogService.loadJobLogWithEngineJob(logsVO.getTenantId(), task.getTaskType(), scheduleJob.getApplicationId(), null, taskManagerId));
 
             }
-        } else if (task.getTaskType().equals(EScheduleJobType.FLINK_SQL.getVal())) {
+        } else if (task.getTaskType().equals(EScheduleJobType.FLINK_SQL.getVal())
+                || task.getTaskType().equals(EScheduleJobType.FLINK_MR.getVal())) {
             //yarn日志下载
             scheduleJobExpand.setEngineLog(flinkRuntimeLogService.loadJobLogWithEngineJob(logsVO.getTenantId(), task.getTaskType(), scheduleJob.getApplicationId(), null, taskManagerId));
-            downLoadUrl = String.format(DOWNLOAD_LOG, task.getJobId(), task.getTaskType(), taskManagerId);
+            downLoadUrl = String.format(DOWNLOAD_LOG, task.getJobId(), taskManagerId);
         }
         return new FlinkServerLogVO(scheduleJobExpand, downLoadUrl, "");
     }

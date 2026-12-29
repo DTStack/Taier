@@ -16,7 +16,7 @@ interface IDataSource {
     id: number;
     execStartTime: string;
     execEndTime: string;
-    applicationId: number;
+    applicationId: string;
 }
 
 function HistoryLog(props: HistoryLogProps) {
@@ -72,8 +72,9 @@ function HistoryLog(props: HistoryLogProps) {
             title: '操作',
             width: '140px',
             render: (text, record) => {
-                const href =
-                    reqStream.DOWNLOAD_HISTORY_LOG + '?applicationId=' + record.applicationId + '&jobId=' + jobId;
+                if (!record.applicationId || !jobId) return '-';
+                const query = new URLSearchParams({ applicationId: record.applicationId, jobId });
+                const href = `${reqStream.DOWNLOAD_HISTORY_LOG}?${query.toString()}`;
                 return (
                     <a download href={href}>
                         下载

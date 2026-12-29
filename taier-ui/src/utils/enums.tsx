@@ -27,6 +27,7 @@ import {
     TASK_STATUS,
     TASK_TYPE_ENUM,
 } from '@/constant';
+import { isNewFlinkSqlSyntax } from './is';
 
 export function taskStatusText(type?: TASK_STATUS) {
     switch (type) {
@@ -389,9 +390,11 @@ export function getFlinkDisabledSource({
     allow110List?: number[];
     allow112List?: number[];
 }) {
-    const ONLY_FLINK_1_12_DISABLED = disabled112List ? version === '1.12' && disabled112List.includes(value) : false;
+    const ONLY_FLINK_1_12_DISABLED = disabled112List
+        ? isNewFlinkSqlSyntax(version) && disabled112List.includes(value)
+        : false;
     const ONLY_ALLOW_FLINK_1_10_DISABLED = allow110List
-        ? (version === '1.12' || version === '1.8') && allow110List.includes(value)
+        ? (isNewFlinkSqlSyntax(version) || version === '1.8') && allow110List.includes(value)
         : false;
     const ONLY_ALLOW_FLINK_1_12_DISABLED = allow112List
         ? (version === '1.10' || version === '1.8') && allow112List.includes(value)

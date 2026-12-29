@@ -25,12 +25,12 @@ import classNames from 'classnames';
 import moment from 'moment';
 
 import stream from '@/api';
-import { CODE_TYPE, DATA_SOURCE_ENUM, FLINK_VERSIONS, formItemLayout, KAFKA_DATA_TYPE } from '@/constant';
+import { CODE_TYPE, DATA_SOURCE_ENUM, formItemLayout, KAFKA_DATA_TYPE } from '@/constant';
 import type { IDataSourceUsedInSyncProps, IFlinkSourceProps } from '@/interface';
 import type { IRightBarComponentProps } from '@/services/rightBarService';
 import { FormContext } from '@/services/rightBarService';
 import { getColumnsByColumnsText } from '@/utils';
-import { isAvro, isKafka } from '@/utils/is';
+import { isAvro, isKafka, isNewFlinkSqlSyntax } from '@/utils/is';
 import SourceForm from './form';
 import { getTimeZoneList } from './panelData';
 import './index.scss';
@@ -233,7 +233,7 @@ export default function FlinkSourcePanel({ current }: IRightBarComponentProps) {
             // timeTypeArr 这个字段只有前端用，根据 timeTypeArr ，清空相应字段
             // 不勾选 ProcTime，不传 procTime 名称字段
             // 不勾选 EventTime，不传时间列、最大延迟时间字段
-            if (currentPage.componentVersion === FLINK_VERSIONS.FLINK_1_12) {
+            if (isNewFlinkSqlSyntax(currentPage.componentVersion)) {
                 const nextValues = { ...values };
                 const panel = nextValues[NAME_FIELD][changeIndex];
 
@@ -340,7 +340,7 @@ export default function FlinkSourcePanel({ current }: IRightBarComponentProps) {
                                             >
                                                 <SourceForm
                                                     index={index}
-                                                    componentVersion={FLINK_VERSIONS.FLINK_1_12}
+                                                    componentVersion={currentPage.componentVersion}
                                                     topicOptionType={topicOptionType[sourceId || -1] || []}
                                                     originOptionType={originOptionType[type || -1] || []}
                                                     timeZoneData={timeZoneData}

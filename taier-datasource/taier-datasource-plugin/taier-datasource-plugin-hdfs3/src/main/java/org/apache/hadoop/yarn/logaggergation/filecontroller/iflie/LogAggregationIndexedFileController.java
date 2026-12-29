@@ -104,7 +104,7 @@ public class LogAggregationIndexedFileController implements IYarnDownloader {
 
     private String currLineValue = "";
 
-    private Integer totalReadByte = 0;
+    private long totalReadByte;
 
     private byte[] buf = new byte[BUFFER_SIZE];
 

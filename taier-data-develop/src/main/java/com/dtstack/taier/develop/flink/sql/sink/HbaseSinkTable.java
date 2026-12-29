@@ -52,7 +52,7 @@ public class HbaseSinkTable extends AbstractSinkTable {
 
     @Override
     protected void addColumnStr(List<String> tableStructure) {
-        // 暂时只处理 flink1.12，暂时不解析类型，后续解析
+        // 暂时只处理新语法，暂时不解析类型，后续解析
         // 处理 rowKey 和 rowKey 类型
         String rowKey = getAllParam().getString(HbaseSinkParamEnum.rowKey.getFront());
         String rowKeyType = getAllParam().getString(HbaseSinkParamEnum.rowKeyType.getFront());

@@ -26,14 +26,13 @@ import com.dtstack.taier.common.util.Base64Util;
 import com.dtstack.taier.dao.domain.DsInfo;
 import com.dtstack.taier.develop.enums.develop.FlinkVersion;
 import com.dtstack.taier.develop.flink.sql.core.TableFactory;
-import org.apache.commons.lang.StringUtils;
 
 import java.util.Objects;
 
 public class SqlGenerateFactory {
 
     /**
-     * 生成 flinkSql 建表 sql，112 版本
+     * 生成 flinkSql 建表 sql
      *
      * @param dataSource   数据源信息
      * @param paramJson    前端入参信息
@@ -47,19 +46,17 @@ public class SqlGenerateFactory {
         }
         JSONObject dataJson = JSON.parseObject(Base64Util.baseDecode(dataSource.getDataJson()));
 
+        FlinkVersion flinkVersion = FlinkVersion.getByVersion(versionValue);
+        if (flinkVersion == null || !flinkVersion.useNewSqlSyntax()) {
+            throw new DtCenterDefException(String.format("不支持的flink版本: %s", versionValue));
+        }
         switch (tableType) {
             case SIDE:
-                if (StringUtils.isNotBlank(versionValue) && FlinkVersion.FLINK_112.getVersion().equals(versionValue)) {
-                    return TableFactory.getSideTable(dataSource.getDataTypeCode(), dataJson, paramJson, FlinkVersion.FLINK_112).getCreateSql();
-                }
+                return TableFactory.getSideTable(dataSource.getDataTypeCode(), dataJson, paramJson, flinkVersion).getCreateSql();
             case SINK:
-                if (StringUtils.isNotBlank(versionValue) && FlinkVersion.FLINK_112.getVersion().equals(versionValue)) {
-                    return TableFactory.getSinkTable(dataSource.getDataTypeCode(), dataJson, paramJson, FlinkVersion.FLINK_112).getCreateSql();
-                }
+                return TableFactory.getSinkTable(dataSource.getDataTypeCode(), dataJson, paramJson, flinkVersion).getCreateSql();
             case SOURCE:
-                if (StringUtils.isNotBlank(versionValue) && FlinkVersion.FLINK_112.getVersion().equals(versionValue)) {
-                    return TableFactory.getSourceTable(dataSource.getDataTypeCode(), dataJson, paramJson, FlinkVersion.FLINK_112).getCreateSql();
-                }
+                return TableFactory.getSourceTable(dataSource.getDataTypeCode(), dataJson, paramJson, flinkVersion).getCreateSql();
             default:
                 throw new DtCenterDefException(String.format("不支持的表类型:%s", tableType.getTableType()));
         }

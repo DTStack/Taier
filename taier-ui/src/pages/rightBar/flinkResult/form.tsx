@@ -58,6 +58,7 @@ import {
     isHaveUpsert,
     isHbase,
     isKafka,
+    isNewFlinkSqlSyntax,
     isRDB,
     isRedis,
     isShowBucket,
@@ -222,7 +223,7 @@ export default function ResultForm({
 
     const getPlaceholder = (sourceType: DATA_SOURCE_ENUM) => {
         if (isHbase(sourceType)) {
-            return componentVersion === FLINK_VERSIONS.FLINK_1_12 ? hbaseColsText112 : hbaseColsText;
+            return isNewFlinkSqlSyntax(componentVersion) ? hbaseColsText112 : hbaseColsText;
         }
         return defaultColsText;
     };
@@ -410,14 +411,14 @@ export default function ResultForm({
           ].includes(data?.type)
         : false;
 
-    const isFlink112 = useMemo(() => componentVersion === FLINK_VERSIONS.FLINK_1_12, [componentVersion]);
+    const isNewSyntax = useMemo(() => isNewFlinkSqlSyntax(componentVersion), [componentVersion]);
 
     const primaryKeyOptionTypes = useMemo(
         () =>
-            isFlink112 && isKafka(data?.type)
+            isNewSyntax && isKafka(data?.type)
                 ? originOption('kafkaPrimaryType', getColumnsByColumnsText(data?.columnsText))
                 : originOption('primaryType', data?.columns || []),
-        [isFlink112, data]
+        [isNewSyntax, data]
     );
 
     return (
@@ -625,7 +626,7 @@ export default function ResultForm({
                             <FormItem
                                 label="rowKey"
                                 tooltip={
-                                    isFlink112 ? (
+                                    isNewSyntax ? (
                                         <>
                                             Hbase 表 rowkey 字段支持类型可参考&nbsp;
                                             <a href={HELP_DOC_URL.HBASE} target="_blank" rel="noopener noreferrer">
@@ -643,7 +644,7 @@ export default function ResultForm({
                                         name={[index, 'rowKey']}
                                         rules={[
                                             { required: true, message: '请输入rowKey' },
-                                            isFlink112
+                                            isNewSyntax
                                                 ? {
                                                       pattern: /^\w{1,64}$/,
                                                       message: '只能由字母，数字和下划线组成，且不超过64个字符',
@@ -653,11 +654,11 @@ export default function ResultForm({
                                     >
                                         <Input
                                             placeholder={
-                                                isFlink112 ? '请输入 rowkey' : 'rowKey 格式：填写字段1+填写字段2'
+                                                isNewSyntax ? '请输入 rowkey' : 'rowKey 格式：填写字段1+填写字段2'
                                             }
                                         />
                                     </FormItem>
-                                    {isFlink112 && (
+                                    {isNewSyntax && (
                                         <>
                                             <span>&nbsp; 类型：</span>
                                             <FormItem
@@ -871,7 +872,7 @@ export default function ResultForm({
                                                 name={[index, 'schemaInfo']}
                                                 rules={[
                                                     {
-                                                        required: !isFlink112,
+                                                        required: !isNewSyntax,
                                                         message: '请输入Schema',
                                                     },
                                                 ]}
@@ -995,7 +996,7 @@ export default function ResultForm({
                                 <InputNumber style={{ width: '100%' }} min={1} precision={0} />
                             </FormItem>
                         )}
-                        {isES(getFieldValue(NAME_FIELD)[index].type) && isFlink112 && (
+                        {isES(getFieldValue(NAME_FIELD)[index].type) && isNewSyntax && (
                             <FormItem name={[index, 'bulkFlushMaxActions']} label="数据输出条数">
                                 <InputNumber style={{ width: '100%' }} min={1} max={10000} precision={0} />
                             </FormItem>
