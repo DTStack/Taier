@@ -27,7 +27,7 @@ import com.google.common.collect.ImmutableSet;
 
 import java.util.Set;
 
-/** 按 DAGScheduleX 默认范围与 Taier 任务类型的交集处理链路参数。 */
+/** 定义支持上下游参数的任务类型及其输出方式。 */
 public final class ChainParamSupport {
 
     private static final Set<Integer> RDB_TYPES = ImmutableSet.of(
@@ -38,7 +38,9 @@ public final class ChainParamSupport {
             EScheduleJobType.GREENPLUM.getType(),
             EScheduleJobType.GAUSS_DB.getType(),
             EScheduleJobType.OCEANBASE_SQL.getType(),
-            EScheduleJobType.DORIS_SQL.getType());
+            EScheduleJobType.DORIS_SQL.getType(),
+            EScheduleJobType.TRINO_SQL.getType(),
+            EScheduleJobType.PRESTO_SQL.getType());
 
     private static final Set<Integer> OUTPUT_TYPES = ImmutableSet.<Integer>builder()
             .addAll(RDB_TYPES)

@@ -1,63 +1,5 @@
 START TRANSACTION;
 
--- KingbaseES8 (40): extend only the standard SYNC field conditions.
--- Safe to reapply. Keep custom fields and unrelated task templates intact.
-UPDATE dict
-SET dict_value = REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(dict_value,
-    '"field":"form.sourceMap.type","isNot":true,"value":"2,4"',
-    '"field":"form.sourceMap.type","isNot":true,"value":"2,4,40"'),
-    '"field":"form.sourceMap.type","isNot":true,"value":"1,2,3,4,7,8,25,27,45,50"',
-    '"field":"form.sourceMap.type","isNot":true,"value":"1,2,3,4,7,8,25,27,45,50,40"'),
-    '"field":"form.sourceMap.type","isNot":true,"value":"1,2,3,4,25"',
-    '"field":"form.sourceMap.type","isNot":true,"value":"1,2,3,4,25,40"'),
-    '"field":"form.targetMap.type","isNot":true,"value":"2,4,64"',
-    '"field":"form.targetMap.type","isNot":true,"value":"2,4,64,40"'),
-    '"field":"form.targetMap.type","isNot":true,"value":"1,2,3,4,7,8,25,27,45,50,64"',
-    '"field":"form.targetMap.type","isNot":true,"value":"1,2,3,4,7,8,25,27,45,50,64,40"'),
-    '"field":"form.targetMap.type","isNot":true,"value":"1,2,3,4,25,64"',
-    '"field":"form.targetMap.type","isNot":true,"value":"1,2,3,4,25,64,40"'),
-    '"field":"form.targetMap.type","isNot":true,"value":"2,4,6,7,9,25,27,45,50"',
-    '"field":"form.targetMap.type","isNot":true,"value":"2,4,6,7,9,25,27,45,50,40"')
-WHERE dict_code = 'SYNC' AND type = 17 AND is_deleted = 0;
-
--- Support upstream and downstream parameters
-CREATE TABLE IF NOT EXISTS schedule_task_chain_param (
-    id BIGINT NOT NULL AUTO_INCREMENT,
-    task_id BIGINT NOT NULL,
-    task_type TINYINT NOT NULL COMMENT '任务类型',
-    param_name VARCHAR(64) COLLATE utf8mb4_bin NOT NULL,
-    type TINYINT NOT NULL COMMENT '参数种类：5 输入参数，6 输出参数',
-    father_task_id BIGINT DEFAULT NULL,
-    father_param_name VARCHAR(64) COLLATE utf8mb4_bin DEFAULT NULL,
-    output_param_type TINYINT DEFAULT NULL COMMENT '输出类型：1 自定义参数，2 常量，3 SQL 计算结果',
-    param_command VARCHAR(1024) DEFAULT NULL COMMENT '参数内容',
-    flow_id BIGINT DEFAULT NULL COMMENT '工作流 ID',
-    gmt_create DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    gmt_modified DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    PRIMARY KEY (id),
-    KEY idx_task_param (task_id, param_name)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
-CREATE TABLE IF NOT EXISTS schedule_job_chain_output_param (
-    id BIGINT NOT NULL AUTO_INCREMENT,
-    job_id VARCHAR(64) COLLATE utf8mb4_bin NOT NULL,
-    job_type TINYINT NOT NULL COMMENT '运行类型：0 正常调度，1 补数据，2 临时运行',
-    task_id BIGINT NOT NULL,
-    task_type TINYINT NOT NULL COMMENT '任务类型',
-    param_name VARCHAR(64) COLLATE utf8mb4_bin NOT NULL,
-    output_param_type TINYINT NOT NULL,
-    param_command VARCHAR(1024) NOT NULL COMMENT '原始参数内容',
-    parsed_param_command VARCHAR(1024) DEFAULT NULL COMMENT '替换变量后的计算型参数 SQL',
-    param_value MEDIUMTEXT COMMENT '参数值',
-    gmt_create DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    gmt_modified DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    PRIMARY KEY (id),
-    UNIQUE KEY uk_job_param (job_id, param_name),
-    KEY idx_task_job (task_id, job_type)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
-ALTER TABLE develop_task ADD COLUMN chain_params TEXT NULL;
-
 -- 1. flink_version 字典（仅支持 yarn，命名沿用 1.12-on-yarn）
 DELETE FROM dict WHERE dict_code = 'flink_version' AND dict_name IN ('1.16-on-yarn') AND dict_value = '116';
 INSERT INTO dict (dict_code, dict_name, dict_value, dict_desc, type, sort, data_type, depend_name, is_default, gmt_create, gmt_modified, is_deleted) VALUES ('flink_version', '1.16-on-yarn', '116', null, 1, 2, 'INTEGER', '', 0, now(), now(), 0);
@@ -182,3 +124,80 @@ DELETE FROM dict WHERE dict_code = 'tips' AND dict_name = 'flinkLibDir';
 INSERT INTO dict (dict_code, dict_name, dict_value, dict_desc, type, sort, data_type, depend_name, is_default, gmt_create, gmt_modified, is_deleted) VALUES ('tips', 'flinkLibDir', 'flink lib 本地路径', '0', 25, 0, 'STRING', '公共参数', 0, now(), now(), 0);
 
 COMMIT;
+
+-- TrinoSQL / PrestoSQL
+START TRANSACTION;
+INSERT INTO `datasource_type` (`data_type`, `data_classify_id`, `img_url`, `sorted`, `invisible`) VALUES ('Trino', 7, 'Trino.svg', 755, 0) ON DUPLICATE KEY UPDATE `data_classify_id` = 7, `img_url` = 'Trino.svg', `invisible` = 0;
+INSERT INTO `datasource_type` (`data_type`, `data_classify_id`, `img_url`, `sorted`, `invisible`) VALUES ('Presto', 7, 'Presto.svg', 750, 0) ON DUPLICATE KEY UPDATE `data_classify_id` = 7, `img_url` = 'Presto.svg', `invisible` = 0;
+
+INSERT INTO `datasource_form_field` (`name`, `label`, `widget`, `required`, `is_link`, `valid_info`, `tooltip`, `regex`, `type_version`) VALUES ('jdbcUrl', 'JDBC URL', 'Input', 1, 1, '{"regex":{"message":"JDBC URL格式不符合规则!"}}', '示例：jdbc:trino://host:port/catalog/schema', '/^jdbc:trino://.+/', 'Trino') ON DUPLICATE KEY UPDATE `invisible` = 0;
+INSERT INTO `datasource_form_field` (`name`, `label`, `widget`, `required`, `is_link`, `valid_info`, `tooltip`, `regex`, `type_version`) VALUES ('username', '用户名', 'Input', 1, 1, NULL, NULL, NULL, 'Trino') ON DUPLICATE KEY UPDATE `invisible` = 0;
+INSERT INTO `datasource_form_field` (`name`, `label`, `widget`, `required`, `is_link`, `valid_info`, `tooltip`, `regex`, `type_version`) VALUES ('password', '密码', 'Password', 0, 0, NULL, NULL, NULL, 'Trino') ON DUPLICATE KEY UPDATE `invisible` = 0;
+INSERT INTO `datasource_form_field` (`name`, `label`, `widget`, `required`, `is_link`, `valid_info`, `tooltip`, `regex`, `type_version`) VALUES ('jdbcUrl', 'JDBC URL', 'Input', 1, 1, '{"regex":{"message":"JDBC URL格式不符合规则!"}}', '示例：jdbc:presto://host:port/catalog/schema', '/^jdbc:presto://.+/', 'Presto') ON DUPLICATE KEY UPDATE `invisible` = 0;
+INSERT INTO `datasource_form_field` (`name`, `label`, `widget`, `required`, `is_link`, `valid_info`, `tooltip`, `regex`, `type_version`) VALUES ('username', '用户名', 'Input', 1, 1, NULL, NULL, NULL, 'Presto') ON DUPLICATE KEY UPDATE `invisible` = 0;
+INSERT INTO `datasource_form_field` (`name`, `label`, `widget`, `required`, `is_link`, `valid_info`, `tooltip`, `regex`, `type_version`) VALUES ('password', '密码', 'Password', 0, 0, NULL, NULL, NULL, 'Presto') ON DUPLICATE KEY UPDATE `invisible` = 0;
+
+UPDATE `datasource_form_field` SET `tooltip` = '示例：jdbc:presto://host:port/catalog/schema' WHERE `type_version` = 'Presto' AND `name` = 'jdbcUrl' AND `tooltip` = '示例：jdbc:presto://host:port/dbName';
+INSERT INTO `dict` (`dict_code`, `dict_name`, `dict_value`, `dict_desc`, `type`) SELECT '28', 'TrinoSQL', '{"actions":["SAVE_TASK","RUN_TASK","STOP_TASK","SUBMIT_TASK","OPERATOR_TASK"],"barItem":["task","dependency","task_params","env_params"],"formField":["datasource"],"renderKind":"editor","dataTypeCodes":[59]}', '', 30 WHERE NOT EXISTS (SELECT 1 FROM `dict` WHERE `type` = 30 AND `dict_code` = '28' AND `is_deleted` = 0);
+INSERT INTO `dict` (`dict_code`, `dict_name`, `dict_value`, `dict_desc`, `type`) SELECT '29', 'PrestoSQL', '{"actions":["SAVE_TASK","RUN_TASK","STOP_TASK","SUBMIT_TASK","OPERATOR_TASK"],"barItem":["task","dependency","task_params","env_params"],"formField":["datasource"],"renderKind":"editor","dataTypeCodes":[48]}', '', 30 WHERE NOT EXISTS (SELECT 1 FROM `dict` WHERE `type` = 30 AND `dict_code` = '29' AND `is_deleted` = 0);
+COMMIT;
+
+-- 支持上下游参数传递
+CREATE TABLE IF NOT EXISTS schedule_task_chain_param (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    task_id BIGINT NOT NULL,
+    task_type TINYINT NOT NULL COMMENT '任务类型',
+    param_name VARCHAR(64) COLLATE utf8mb4_bin NOT NULL,
+    type TINYINT NOT NULL COMMENT '参数种类：5 输入参数，6 输出参数',
+    father_task_id BIGINT DEFAULT NULL,
+    father_param_name VARCHAR(64) COLLATE utf8mb4_bin DEFAULT NULL,
+    output_param_type TINYINT DEFAULT NULL COMMENT '输出类型：1 自定义参数，2 常量，3 SQL 计算结果',
+    param_command VARCHAR(1024) DEFAULT NULL COMMENT '参数内容',
+    flow_id BIGINT DEFAULT NULL COMMENT '工作流 ID',
+    gmt_create DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    gmt_modified DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_task_param (task_id, param_name)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS schedule_job_chain_output_param (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    job_id VARCHAR(64) COLLATE utf8mb4_bin NOT NULL,
+    job_type TINYINT NOT NULL COMMENT '运行类型：0 正常调度，1 补数据，2 临时运行',
+    task_id BIGINT NOT NULL,
+    task_type TINYINT NOT NULL COMMENT '任务类型',
+    param_name VARCHAR(64) COLLATE utf8mb4_bin NOT NULL,
+    output_param_type TINYINT NOT NULL,
+    param_command VARCHAR(1024) NOT NULL COMMENT '原始参数内容',
+    parsed_param_command VARCHAR(1024) DEFAULT NULL COMMENT '替换变量后的计算型参数 SQL',
+    param_value MEDIUMTEXT COMMENT '参数值',
+    gmt_create DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    gmt_modified DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_job_param (job_id, param_name),
+    KEY idx_task_job (task_id, job_type)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+ALTER TABLE develop_task ADD COLUMN chain_params TEXT NULL;
+
+
+
+-- KingbaseES8 (40): extend only the standard SYNC field conditions.
+-- Safe to reapply. Keep custom fields and unrelated task templates intact.
+UPDATE dict
+SET dict_value = REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(dict_value,
+    '"field":"form.sourceMap.type","isNot":true,"value":"2,4"',
+    '"field":"form.sourceMap.type","isNot":true,"value":"2,4,40"'),
+    '"field":"form.sourceMap.type","isNot":true,"value":"1,2,3,4,7,8,25,27,45,50"',
+    '"field":"form.sourceMap.type","isNot":true,"value":"1,2,3,4,7,8,25,27,45,50,40"'),
+    '"field":"form.sourceMap.type","isNot":true,"value":"1,2,3,4,25"',
+    '"field":"form.sourceMap.type","isNot":true,"value":"1,2,3,4,25,40"'),
+    '"field":"form.targetMap.type","isNot":true,"value":"2,4,64"',
+    '"field":"form.targetMap.type","isNot":true,"value":"2,4,64,40"'),
+    '"field":"form.targetMap.type","isNot":true,"value":"1,2,3,4,7,8,25,27,45,50,64"',
+    '"field":"form.targetMap.type","isNot":true,"value":"1,2,3,4,7,8,25,27,45,50,64,40"'),
+    '"field":"form.targetMap.type","isNot":true,"value":"1,2,3,4,25,64"',
+    '"field":"form.targetMap.type","isNot":true,"value":"1,2,3,4,25,64,40"'),
+    '"field":"form.targetMap.type","isNot":true,"value":"2,4,6,7,9,25,27,45,50"',
+    '"field":"form.targetMap.type","isNot":true,"value":"2,4,6,7,9,25,27,45,50,40"')
+WHERE dict_code = 'SYNC' AND type = 17 AND is_deleted = 0;

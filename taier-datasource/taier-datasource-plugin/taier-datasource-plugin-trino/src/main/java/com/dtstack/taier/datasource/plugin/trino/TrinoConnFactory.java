@@ -84,6 +84,7 @@ public class TrinoConnFactory extends ConnFactory {
     public Connection getConn(ISourceDTO sourceDTO) throws Exception {
         init();
         TrinoSourceDTO trinoSourceDTO = (TrinoSourceDTO) sourceDTO;
+        validateJdbcSecurity(trinoSourceDTO);
         try {
             Properties properties = new Properties();
             //catalog
@@ -98,7 +99,7 @@ public class TrinoConnFactory extends ConnFactory {
             // kerberos
             Map<String, Object> kerberosConfig = trinoSourceDTO.getKerberosConfig();
             PropertyUtil.putIfNotNull(properties, DtClassConsistent.PublicConsistent.USER, trinoSourceDTO.getUsername());
-            PropertyUtil.putIfNotNull(properties, DtClassConsistent.PublicConsistent.PASSWORD, trinoSourceDTO.getPassword());
+            PropertiesUtil.setIgnoreEmpty(properties, DtClassConsistent.PublicConsistent.PASSWORD, trinoSourceDTO.getPassword());
             if (MapUtils.isEmpty(kerberosConfig)) {
                 // 未开启 kerberos 直接返回
                 return getConnAndSetSchema(trinoSourceDTO.getUrl(), catalog, trinoSourceDTO.getSchema(), properties);
@@ -178,24 +179,27 @@ public class TrinoConnFactory extends ConnFactory {
      */
     private Connection getConnAndSetSchema(String url, String catalog, String schema, Properties properties) throws SQLException {
         AssertUtils.notBlank(url, "jdbc url can't be empty");
-        // 未开启 kerberos 直接返回
         Connection connection = DriverManager.getConnection(url, properties);
-        // 切换 catalog 和 schema
-        if (StringUtils.isNotBlank(catalog)) {
-            connection.setCatalog(catalog);
+        try {
+            if (StringUtils.isNotBlank(catalog)) {
+                connection.setCatalog(catalog);
+            }
+            if (StringUtils.isNotBlank(schema)) {
+                connection.setSchema(schema);
+            }
+            // 显式指定的 schema 可能尚待创建，仅校验 URL 中的默认 schema。
+            String realCatalog = StringUtils.isBlank(catalog) ? connection.getCatalog() : catalog;
+            String realSchema = StringUtils.isBlank(schema) ? connection.getSchema() : schema;
+            checkCatalogSchemaExists(realCatalog, realSchema, connection, StringUtils.isBlank(schema));
+            return connection;
+        } catch (SQLException | RuntimeException e) {
+            try {
+                connection.close();
+            } catch (SQLException closeError) {
+                e.addSuppressed(closeError);
+            }
+            throw e;
         }
-        // 是否校验 schema，默认为 true
-        boolean needCheckSchema = true;
-        if (StringUtils.isNotBlank(schema)) {
-            connection.setSchema(schema);
-            // 当用户传入 schema 时，不予校验，因为用户有可能是要将一个不存在的 schema 创建出来
-            needCheckSchema = false;
-        }
-        String realCatalog = StringUtils.isBlank(catalog) ? connection.getCatalog() : catalog;
-        String realSchema = StringUtils.isBlank(schema) ? connection.getSchema() : schema;
-        // 校验 url 中 catalog 和 schema 是否存在
-        checkCatalogSchemaExists(realCatalog, realSchema, connection, needCheckSchema);
-        return connection;
     }
 
     /**

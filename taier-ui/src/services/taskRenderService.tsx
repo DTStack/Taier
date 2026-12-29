@@ -255,6 +255,9 @@ export default class TaskRenderService extends Component<ITaskRenderState> {
                 return <DorisIcon />;
             case TASK_TYPE_ENUM.MYSQL:
                 return <MysqlIcon />;
+            case TASK_TYPE_ENUM.TRINO_SQL:
+            case TASK_TYPE_ENUM.PRESTO_SQL:
+                return 'database';
             case TASK_TYPE_ENUM.ORACLE_SQL:
             	return <OracleSQLIcon />;
             case TASK_TYPE_ENUM.GREENPLUM:
