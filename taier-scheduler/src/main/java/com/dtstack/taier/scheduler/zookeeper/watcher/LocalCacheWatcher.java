@@ -25,8 +25,6 @@ import org.apache.zookeeper.WatchedEvent;
 import org.apache.zookeeper.Watcher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Component;
 
 /**
  * zk 回调事件：清理本地缓存
@@ -35,15 +33,13 @@ import org.springframework.stereotype.Component;
  * @version 1.0
  * @date 2022-01-18 20:27
  */
-@Component
 public class LocalCacheWatcher implements CuratorWatcher {
     private static final Logger LOGGER = LoggerFactory.getLogger(LocalCacheWatcher.class);
 
-    @Autowired
-    private LocalCacheUtil localCacheUtil;
+    private final LocalCacheUtil localCacheUtil;
 
-    public static LocalCacheWatcher getInstance() {
-        return LocalCacheWatcherInstance.LOCAL_CACHE_WATCHER;
+    public LocalCacheWatcher(LocalCacheUtil localCacheUtil) {
+        this.localCacheUtil = localCacheUtil;
     }
 
     /**
@@ -54,9 +50,6 @@ public class LocalCacheWatcher implements CuratorWatcher {
     @Override
     public void process(WatchedEvent watchedEvent) throws Exception {
         LOGGER.info("receive event:【{}】", watchedEvent.toString());
-        if(null == localCacheUtil){
-            return;
-        }
         // 空事件不处理，只做监控
         if (Watcher.Event.EventType.None.equals(watchedEvent.getType())) {
             if (Watcher.Event.KeeperState.Expired.equals(watchedEvent.getState())) {
@@ -71,7 +64,4 @@ public class LocalCacheWatcher implements CuratorWatcher {
         localCacheUtil.removeLocal(pathSplit[1], pathSplit[2]);
     }
 
-    private static class LocalCacheWatcherInstance {
-        private static final LocalCacheWatcher LOCAL_CACHE_WATCHER = new LocalCacheWatcher();
-    }
 }

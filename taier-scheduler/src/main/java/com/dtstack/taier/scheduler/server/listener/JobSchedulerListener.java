@@ -27,7 +27,7 @@ import com.dtstack.taier.scheduler.server.scheduler.AbstractJobSummitScheduler;
 import com.dtstack.taier.scheduler.server.scheduler.CycleJobScheduler;
 import com.dtstack.taier.scheduler.server.scheduler.FillDataJobScheduler;
 import com.dtstack.taier.scheduler.server.scheduler.RestartJobScheduler;
-import com.dtstack.taier.scheduler.zookeeper.ZkService;
+import com.dtstack.taier.scheduler.server.elector.INodeService;
 import com.google.common.collect.Maps;
 import org.apache.commons.lang.StringUtils;
 import org.apache.commons.lang3.tuple.ImmutablePair;
@@ -73,7 +73,7 @@ public class JobSchedulerListener implements DisposableBean, ApplicationListener
     private CycleJobScheduler cycleJobScheduler;
 
     @Autowired
-    private ZkService zkService;
+    private INodeService nodeService;
 
     @Autowired
     private EnvironmentContext environmentContext;
@@ -90,7 +90,7 @@ public class JobSchedulerListener implements DisposableBean, ApplicationListener
      */
     public Map<String, Map<Integer, QueueInfo>> getAllNodesJobQueueInfo() {
 
-        List<String> allNodeAddress = zkService.getAliveBrokersChildren();
+        List<String> allNodeAddress = nodeService.getAliveBrokersChildren();
         Pair<String, String> cycTime = getCycTimeLimit();
         Map<String, Map<Integer, QueueInfo>> allNodeJobInfo = Maps.newHashMap();
         for (String nodeAddress : allNodeAddress) {

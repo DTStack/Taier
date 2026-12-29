@@ -23,10 +23,10 @@ import com.dtstack.taier.dao.domain.Component;
 import com.dtstack.taier.dao.domain.ComponentConfig;
 import com.dtstack.taier.dao.mapper.ComponentConfigMapper;
 import com.dtstack.taier.dao.mapper.ComponentMapper;
+import com.dtstack.taier.scheduler.cache.component.ComponentConfigCache;
 import com.dtstack.taier.scheduler.utils.ComponentConfigUtils;
 import com.dtstack.taier.scheduler.utils.LocalCacheUtil;
 import com.google.common.collect.Lists;
-import org.apache.commons.collections.MapUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,7 +35,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -55,9 +54,8 @@ public class ComponentConfigService {
     private ComponentMapper componentMapper;
 
     @Autowired
-    private LocalCacheUtil localCacheUtil;
+    private ComponentConfigCache componentConfigCache;
 
-    private static final String componentCacheGroup = "component";
 
     /**
      * 保存页面展示数据
@@ -108,19 +106,8 @@ public class ComponentConfigService {
 
     public Map<String, Object> getCacheComponentConfigMap(Long clusterId, Integer componentType, boolean isFilter, String componentVersion, Long componentId) {
         String cacheKey = LocalCacheUtil.generateKey(clusterId, componentType, isFilter, componentVersion, componentId);
-        Map<String, Object> result = (Map<String, Object>)localCacheUtil.get(componentCacheGroup, cacheKey);
-        // 如果缓存中存在，直接返回
-        if (MapUtils.isNotEmpty(result)) {
-            return result;
-        }
-        // 缓存中不存在，查询 DB
-        result = this.innerGetCacheComponentConfigMap(clusterId, componentType, isFilter, componentVersion, componentId);
-        if (result == null) {
-            result = Collections.emptyMap();
-        }
-        // 塞入缓存
-        localCacheUtil.put(componentCacheGroup, cacheKey, result, LocalCacheUtil.ONE_WEEK_IN_MS);
-        return result;
+        return componentConfigCache.getOrLoad(cacheKey,
+                () -> innerGetCacheComponentConfigMap(clusterId, componentType, isFilter, componentVersion, componentId));
     }
 
     public Map<String, Object> innerGetCacheComponentConfigMap(Long clusterId, Integer componentType, boolean isFilter, String componentVersion, Long componentId) {
@@ -135,8 +122,8 @@ public class ComponentConfigService {
     }
 
     public void clearComponentCache() {
-        localCacheUtil.removeGroup(componentCacheGroup);
-        LOGGER.info(" clear all component cache ");
+        componentConfigCache.invalidateAfterCommit();
+        LOGGER.info("scheduled component cache invalidation");
     }
 
     public List<ComponentConfig> listByComponentIds(List<Long> componentIds, boolean excludeCustom) {

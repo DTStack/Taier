@@ -44,6 +44,7 @@ public enum JobCheckStatus {
     FATHER_JOB_NOT_FINISHED(8, "依赖父任务未完成"),
     DEPENDENCY_JOB_CANCELED(9, "当前实例所依赖的父实例运行取消，当前实例:%s，jobId:%s，父实例：%s,jobId:%s"),
     NO_TASK(10, "找不到该任务"),
+    CONDITION_PARENT_JOB_AUTO_CANCELED(11, "依赖链路中存在条件分支任务未满足, 任务自动取消"),
     ;
 
     private Integer status;

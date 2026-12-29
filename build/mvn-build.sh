@@ -6,5 +6,7 @@ taier-ui,\
 taier-data-develop,\
 taier-common,\
 taier-worker/taier-worker-plugin,\
-taier-datasource/taier-datasource-plugin \
+taier-datasource/taier-datasource-plugin,\
+taier-elector/taier-elector-plugins/taier-elector-mysql,\
+taier-elector/taier-elector-plugins/taier-elector-zookeeper \
 -am -amd

@@ -19,7 +19,7 @@
 package com.dtstack.taier.scheduler.utils;
 
 import com.dtstack.taier.common.constant.CommonConstant;
-import com.dtstack.taier.scheduler.zookeeper.ZkService;
+import com.dtstack.taier.scheduler.cache.component.ZkCacheClient;
 import com.dtstack.taier.scheduler.zookeeper.watcher.LocalCacheWatcher;
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
@@ -28,6 +28,7 @@ import com.google.common.cache.RemovalListeners;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.util.ObjectUtils;
 import org.springframework.util.StringUtils;
@@ -45,6 +46,7 @@ import java.util.concurrent.TimeUnit;
  * @date 2022-01-18 20:40
  */
 @Component
+@ConditionalOnProperty(name = "taier.cache.backend", havingValue = "zookeeper", matchIfMissing = true)
 public class LocalCacheUtil {
     private static final Logger LOGGER = LoggerFactory.getLogger(LocalCacheUtil.class);
 
@@ -54,7 +56,7 @@ public class LocalCacheUtil {
     private static Map<String, Cache> cacheMap = new ConcurrentHashMap<>();
 
     @Autowired
-    private ZkService zkService;
+    private ZkCacheClient zkCacheClient;
 
     private static final String NULL_STRING = "null";
 
@@ -110,8 +112,7 @@ public class LocalCacheUtil {
         PathUtil.check(key, "key");
         Cache cache = getCache(group, expireInMillisecond);
         cache.put(key, val);
-        LOGGER.info("zkService:{}, key:{}", zkService, group, key);
-        zkService.setWatcher(group, key, LocalCacheWatcher.getInstance());
+        zkCacheClient.setWatcher(group, key, new LocalCacheWatcher(this));
     }
 
     /**
@@ -127,7 +128,7 @@ public class LocalCacheUtil {
         if (cache != null) {
             cache.invalidate(key);
         }
-        zkService.delete(group, key);
+        zkCacheClient.delete(group, key);
     }
 
     /**
@@ -141,7 +142,7 @@ public class LocalCacheUtil {
         if (cache != null) {
             cache.invalidateAll();
         }
-        zkService.deleteGroup(group);
+        zkCacheClient.deleteGroup(group);
     }
 
     /**
@@ -188,7 +189,7 @@ public class LocalCacheUtil {
                     if (cause == RemovalCause.EXPIRED) {
                         // 缓存过期则删除 zk 节点
                         LOGGER.info("key={},value={},reason={}", notification.getKey(), notification.getValue(), cause);
-                        zkService.delete(group, (String) notification.getKey());
+                        zkCacheClient.delete(group, (String) notification.getKey());
                     }
                 }, Executors.newFixedThreadPool(3)))
                 .build());

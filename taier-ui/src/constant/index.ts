@@ -271,6 +271,10 @@ export enum TASK_TYPE_ENUM {
     HADOOP_MR = 25,
     DATAX,
     ORACLE_SQL = 27,
+    /**
+     * 条件分支
+     */
+    CONDITION_BRANCH = 100,
 }
 
 /**

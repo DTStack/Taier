@@ -59,7 +59,7 @@ import com.dtstack.taier.scheduler.datasource.convert.engine.PluginInfoToSourceD
 import com.dtstack.taier.scheduler.jobdealer.JobDealer;
 import com.dtstack.taier.scheduler.server.queue.GroupPriorityQueue;
 import com.dtstack.taier.scheduler.service.ComponentService;
-import com.dtstack.taier.scheduler.zookeeper.ZkService;
+import com.dtstack.taier.scheduler.server.elector.INodeService;
 import com.google.common.base.Preconditions;
 import com.google.common.collect.Lists;
 import org.apache.commons.collections.CollectionUtils;
@@ -109,7 +109,7 @@ public class ConsoleService {
     private JobDealer jobDealer;
 
     @Autowired
-    private ZkService zkService;
+    private INodeService nodeService;
 
     @Autowired
     private ScheduleJobOperatorRecordMapper engineJobStopRecordMapper;
@@ -128,7 +128,7 @@ public class ConsoleService {
 
 
     public List<String> nodeAddress() {
-        return zkService.getAliveBrokersChildren();
+        return nodeService.getAliveBrokersChildren();
     }
 
     public ConsoleJobVO searchJob(String jobName) {

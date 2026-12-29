@@ -77,7 +77,51 @@
         <appender-ref ref="allAppender" />
     </logger>
 
-    <logger name="com.dtstack.taier.scheduler.server.listener" level="info" additivity="false">
+    <!-- Leader election plugin and its Taier integration. -->
+    <logger name="com.dtstack.taier.elector" level="info" additivity="false">
+        <appender-ref ref="zkAppender" />
+    </logger>
+
+    <!-- Compatibility with elector plugins built before the package was moved under taier. -->
+    <logger name="com.dtstack.elector" level="info" additivity="false">
+        <appender-ref ref="zkAppender" />
+    </logger>
+
+    <logger name="com.dtstack.taier.scheduler.server.elector" level="info" additivity="false">
+        <appender-ref ref="zkAppender" />
+    </logger>
+
+    <logger name="com.dtstack.taier.scheduler.server.listener.PluginLeaderElectionService" level="info" additivity="false">
+        <appender-ref ref="zkAppender" />
+    </logger>
+
+    <!-- Legacy ZooKeeper election, heartbeat and master/follower listeners. -->
+    <logger name="com.dtstack.taier.scheduler.zookeeper" level="info" additivity="false">
+        <appender-ref ref="zkAppender" />
+    </logger>
+
+    <logger name="com.dtstack.taier.scheduler.cache.component.ZkCacheClient" level="info" additivity="false">
+        <appender-ref ref="zkAppender" />
+    </logger>
+
+    <logger name="com.dtstack.taier.scheduler.server.listener.MasterListener" level="info" additivity="false">
+        <appender-ref ref="zkAppender" />
+    </logger>
+
+    <logger name="com.dtstack.taier.scheduler.server.listener.HeartBeatListener" level="info" additivity="false">
+        <appender-ref ref="zkAppender" />
+    </logger>
+
+    <logger name="com.dtstack.taier.scheduler.server.listener.HeartBeatCheckListener" level="info" additivity="false">
+        <appender-ref ref="zkAppender" />
+    </logger>
+
+    <!-- ZooKeeper and Curator client diagnostics used by both election implementations. -->
+    <logger name="org.apache.zookeeper" level="info" additivity="false">
+        <appender-ref ref="zkAppender" />
+    </logger>
+
+    <logger name="org.apache.curator" level="info" additivity="false">
         <appender-ref ref="zkAppender" />
     </logger>
 

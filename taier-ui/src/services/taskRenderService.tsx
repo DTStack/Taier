@@ -10,6 +10,7 @@ import api from '@/api';
 import http from '@/api/http';
 import {
     ClickhouseIcon,
+    ConditionBranchIcon,
     DataCollectionIcon,
     DataxIcon,
     DorisIcon,
@@ -238,6 +239,8 @@ export default class TaskRenderService extends Component<ITaskRenderState> {
                 return <OceanBaseIcon />;
             case TASK_TYPE_ENUM.VIRTUAL:
                 return <VirtualIcon />;
+            case TASK_TYPE_ENUM.CONDITION_BRANCH:
+                return <ConditionBranchIcon style={{ color: '#3F87FF' }} />;
             case TASK_TYPE_ENUM.WORK_FLOW:
                 return <WorkflowIcon style={{ color: '#2491F7' }} />;
             case TASK_TYPE_ENUM.PYTHON:

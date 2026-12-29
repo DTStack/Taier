@@ -75,6 +75,7 @@ export default {
     GET_HBASE_COLUMN_FAMILY: `${BASE_URI}/batch/batchDataSource/columnfamily`, // 获取Hbase数据表列族
     QUERY_TASKS: `${BASE_URI}/scheduleTaskShade/queryTasks`, // 获取离线任务管理列表
     GET_TASK_CHILDREN: `${BASE_URI}/scheduleTaskTaskShade/displayOffSpring`, // 获取任务子节点
+    GET_CONDITION_BRANCH_DOWN_STREAM: `${BASE_URI}/task/getConditionBranchDownStream`, // 获取条件分支下游一层候选
     GET_ROOT_WORKFLOW_TASK: `${BASE_URI}/scheduleTaskTaskShade/getWorkFlowTopTask`, // 获取 task 的根节点
     GET_TASK_LOG: `${BASE_URI}/action/queryJobLog`, // 获取离线任务日志
     QUERY_JOBS: `${BASE_URI}/scheduleJob/queryJobs`, // 获取周期实例列表

@@ -20,12 +20,13 @@ import { useMemo } from 'react';
 import molecule from '@dtinsight/molecule/esm';
 import { Collapse, Form, Input, Tooltip } from 'antd';
 
-import { formItemLayout, PARAMS_ENUM } from '@/constant';
+import { formItemLayout, PARAMS_ENUM, TASK_TYPE_ENUM } from '@/constant';
 import type { IOfflineTaskProps } from '@/interface';
 import { taskParamsService } from '@/services';
 import type { IRightBarComponentProps } from '@/services/rightBarService';
 import { getChainInputNames } from '@/services/taskParamsService';
 import HelpDoc from '../../components/helpDoc';
+import ConditionParams from './conditionParams';
 import ChainParams from './chainParams';
 import './taskParams.scss';
 
@@ -87,6 +88,10 @@ export default function TaskParams({ current }: IRightBarComponentProps) {
     }, [current?.tab?.data?.taskVariables, current?.tab?.data?.chainParams]);
 
     const tabData = current!.tab!.data as IOfflineTaskProps;
+
+    if (tabData.taskType === TASK_TYPE_ENUM.CONDITION_BRANCH) {
+        return <ConditionParams key={current!.tab!.id} current={current} />;
+    }
 
     return (
         <molecule.component.Scrollbar>

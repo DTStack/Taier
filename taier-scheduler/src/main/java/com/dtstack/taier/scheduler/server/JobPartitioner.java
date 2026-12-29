@@ -21,7 +21,7 @@ package com.dtstack.taier.scheduler.server;
 import com.dtstack.taier.scheduler.server.listener.QueueListener;
 import com.dtstack.taier.scheduler.server.queue.GroupInfo;
 import com.dtstack.taier.scheduler.server.queue.QueueInfo;
-import com.dtstack.taier.scheduler.zookeeper.ZkService;
+import com.dtstack.taier.scheduler.server.elector.INodeService;
 import com.google.common.collect.Maps;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -43,7 +43,7 @@ public class JobPartitioner {
     private QueueListener queueListener;
 
     @Autowired
-    private ZkService zkService;
+    private INodeService nodeService;
 
     public Map<String, Integer> getDefaultStrategy(List<String> aliveNodes, int jobSize) {
         Map<String, Integer> jobSizeInfo = new HashMap<>(aliveNodes.size());
@@ -59,7 +59,7 @@ public class JobPartitioner {
      */
     public Map<String, Integer> computeBatchJobSize(Integer type, int jobSize) {
         //节点挂了就会迁移的
-        List<String> aliveNodes = zkService.getAliveBrokersChildren();
+        List<String> aliveNodes = nodeService.getAliveBrokersChildren();
         Map<Integer, Map<String, QueueInfo>> allNodesJobQueueInfo = queueListener.getAllNodesJobQueueInfo();
         if (allNodesJobQueueInfo.isEmpty()) {
             return getDefaultStrategy(aliveNodes, jobSize);
@@ -89,7 +89,7 @@ public class JobPartitioner {
     }
 
     public Map<String, Integer> computeJobCacheSize(String jobResource, int jobSize) {
-        List<String> aliveNodes = zkService.getAliveBrokersChildren();
+        List<String> aliveNodes = nodeService.getAliveBrokersChildren();
         Map<String, Map<String, GroupInfo>> allNodesGroupQueueJobResources = queueListener.getAllNodesGroupQueueInfo();
         if (allNodesGroupQueueJobResources.isEmpty()) {
             return getDefaultStrategy(aliveNodes, jobSize);
@@ -127,7 +127,7 @@ public class JobPartitioner {
         if (nodesGroupQueue == null || nodesGroupQueue.isEmpty()) {
             return null;
         }
-        List<String> aliveBrokers = zkService.getAliveBrokersChildren();
+        List<String> aliveBrokers = nodeService.getAliveBrokersChildren();
         //将不存活节点过滤
         Iterator<Map.Entry<String, GroupInfo>> nodesGroupQueueIt = nodesGroupQueue.entrySet().iterator();
         while (nodesGroupQueueIt.hasNext()) {

@@ -23,6 +23,7 @@ import {
 } from '@/constant';
 import type { IOfflineTaskProps } from '@/interface';
 import { IComputeType } from '@/interface';
+import { validateConditionParams } from '@/pages/editor/condition/const';
 import { checkColumnsData } from '@/pages/editor/streamCollection/taskFunc';
 import { isEditing } from '@/pages/editor/workflow';
 import {
@@ -682,6 +683,39 @@ class TaskSaveService extends GlobalEvent {
                     return res;
                 }
 
+                return Promise.reject();
+            }
+            case TASK_TYPE_ENUM.CONDITION_BRANCH: {
+                // 条件分支：sqlText 即分支配置 JSON，直接取 tab data 中的 sqlText
+                const { value, ...restData } = data;
+                const paramError = validateConditionParams(
+                    data.taskVariables || [],
+                    JSON.parse(data.sqlText || '[]')
+                );
+                if (paramError) {
+                    message.error(paramError);
+                    return Promise.reject(new Error(paramError));
+                }
+
+                if (restData.flowId) {
+                    if (restData.id?.toString().startsWith('workflow__')) {
+                        Reflect.deleteProperty(restData, 'id');
+                    }
+                    restData.computeType = IComputeType.BATCH;
+                    restData.nodePid = restData.nodePid || molecule.folderTree.get(restData.flowId)?.data.parentId;
+                }
+
+                const res = await api.saveOfflineJobData({
+                    ...restData,
+                    sqlText: restData.sqlText || '[]',
+                    preSave: true,
+                });
+
+                if (res.code === 1) {
+                    message.success('保存成功！');
+                    this.emit(SaveEventKind.onSaveTask, res.data);
+                    return res;
+                }
                 return Promise.reject();
             }
             case TASK_TYPE_ENUM.SPARK_SQL:

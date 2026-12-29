@@ -22,7 +22,7 @@ import com.dtstack.taier.common.enums.EScheduleJobDistributeType;
 import com.dtstack.taier.common.exception.TaierDefineException;
 import com.dtstack.taier.dao.domain.ScheduleJob;
 import com.dtstack.taier.scheduler.server.ScheduleJobDetails;
-import com.dtstack.taier.scheduler.zookeeper.ZkService;
+import com.dtstack.taier.scheduler.server.elector.INodeService;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import org.apache.commons.collections.CollectionUtils;
@@ -44,7 +44,7 @@ import java.util.stream.Collectors;
 public class TaskTypeCycTimeScheduleJobDistributeStrategy implements ScheduleJobDistributeStrategy {
 
     @Autowired
-    private ZkService zkService;
+    private INodeService nodeService;
 
     private final Object nodeLoadAssignLock = new Object();
 
@@ -62,7 +62,7 @@ public class TaskTypeCycTimeScheduleJobDistributeStrategy implements ScheduleJob
             return jobNodeMap;
         }
 
-        List<String> aliveNodes = zkService.getAliveBrokersChildren();
+        List<String> aliveNodes = nodeService.getAliveBrokersChildren();
         if (CollectionUtils.isEmpty(aliveNodes)) {
             throw new TaierDefineException("No available node to distribute schedule jobs");
         }
