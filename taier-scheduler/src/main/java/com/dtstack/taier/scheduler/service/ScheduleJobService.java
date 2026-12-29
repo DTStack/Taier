@@ -26,6 +26,7 @@ import com.dtstack.taier.common.enums.Deleted;
 import com.dtstack.taier.common.enums.EScheduleJobDistributeType;
 import com.dtstack.taier.common.enums.EScheduleType;
 import com.dtstack.taier.common.enums.ForceCancelFlag;
+import com.dtstack.taier.common.enums.JobCheckStatus;
 import com.dtstack.taier.common.enums.OperatorType;
 import com.dtstack.taier.common.enums.Restarted;
 import com.dtstack.taier.common.env.EnvironmentContext;
@@ -45,6 +46,7 @@ import com.dtstack.taier.scheduler.enums.JobPhaseStatus;
 import com.dtstack.taier.scheduler.impl.pojo.ParamActionExt;
 import com.dtstack.taier.scheduler.mapstruct.ScheduleJobMapStruct;
 import com.dtstack.taier.scheduler.server.ScheduleJobDetails;
+import com.dtstack.taier.scheduler.server.action.restart.ForkJoinJobTask;
 import com.dtstack.taier.scheduler.server.distribute.ScheduleJobDistributeContext;
 import com.dtstack.taier.scheduler.server.distribute.ScheduleJobDistributeStrategy;
 import com.dtstack.taier.scheduler.server.pipeline.operator.UnnecessaryPreprocessJobPipeline;
@@ -62,12 +64,20 @@ import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.ForkJoinTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.stream.Collectors;
 
 /**
  * @Auther: dazhi
@@ -125,6 +135,130 @@ public class ScheduleJobService extends ServiceImpl<ScheduleJobMapper, ScheduleJ
             updateStatusByJobIdAndVersionId(scheduleJob.getJobId(), TaskStatus.SUBMITTING.getStatus(), scheduleTaskShade.getVersionId());
             actionService.start(paramActionExt);
         }
+    }
+
+    /**
+     * 条件分支未命中导致自动取消的日志指纹
+     */
+    public static final String CONDITION_AUTO_CANCEL_KEY =
+            JobCheckStatus.CONDITION_PARENT_JOB_AUTO_CANCELED.getMsg();
+
+    /**
+     * 判断实例是否因条件分支未命中而自动取消
+     *
+     * @param scheduleJob 实例
+     * @return true：条件分支未命中导致的自动取消
+     */
+    public boolean isAutoCancelByCondition(ScheduleJob scheduleJob) {
+        if (scheduleJob == null) {
+            return false;
+        }
+        ScheduleJobExpand expand = scheduleJobExpandService.getByJobId(scheduleJob.getJobId());
+        if (expand == null || StringUtils.isBlank(expand.getLogInfo())) {
+            return false;
+        }
+        return expand.getLogInfo().contains(CONDITION_AUTO_CANCEL_KEY);
+    }
+
+    /**
+     * 递归查找当前 jobId 下的子任务（同一调度日期内）
+     *
+     * <p>条件分支专用：基于 schedule_job_job 的 parent_job_key 做同周期 BFS 遍历，
+     * 用 {@code in(jobKey)} 查询子实例（注意不能用 eq 传集合，驱动会静默查不到）。
+     * 不依赖历史重跑使用的 ForkJoinJobTask，避免影响其他任务类型。
+     *
+     * @param jobId           jobId
+     * @param isOnlyNextChild 是否只查询一级子任务
+     * @return key：子任务 jobId, value：执行时间
+     */
+    public Map<String, String> getAllChildJobWithSameDayByForkJoin(String jobId, boolean isOnlyNextChild) {
+        Map<String, String> results = new java.util.LinkedHashMap<>();
+        ScheduleJob rootJob = getByJobId(jobId);
+        if (rootJob == null || StringUtils.isBlank(rootJob.getJobKey())) {
+            return results;
+        }
+        String rootDay = com.dtstack.taier.scheduler.utils.JobKeyUtils.getJobTriggerTimeFromJobKey(rootJob.getJobKey());
+        if (StringUtils.isBlank(rootDay)) {
+            return results;
+        }
+        java.util.Deque<ScheduleJob> queue = new java.util.ArrayDeque<>();
+        Set<String> visited = new HashSet<>();
+        queue.add(rootJob);
+        while (!queue.isEmpty()) {
+            ScheduleJob current = queue.poll();
+            String currentJobKey = current.getJobKey();
+            if (StringUtils.isBlank(currentJobKey)) {
+                continue;
+            }
+            List<ScheduleJobJob> edges = scheduleJobJobService.lambdaQuery()
+                    .eq(ScheduleJobJob::getParentJobKey, currentJobKey)
+                    .eq(ScheduleJobJob::getIsDeleted, Deleted.NORMAL.getStatus())
+                    .list();
+            if (CollectionUtils.isEmpty(edges)) {
+                continue;
+            }
+            Long currentShadeId = com.dtstack.taier.scheduler.utils.JobKeyUtils.getTaskShadeIdFromJobKey(currentJobKey);
+            Set<String> childJobKeys = edges.stream()
+                    .map(ScheduleJobJob::getJobKey)
+                    .filter(StringUtils::isNotBlank)
+                    // 排除自依赖
+                    .filter(childKey -> !Objects.equals(
+                            com.dtstack.taier.scheduler.utils.JobKeyUtils.getTaskShadeIdFromJobKey(childKey), currentShadeId))
+                    // 排除不是同一天执行的
+                    .filter(childKey -> rootDay.equals(
+                            com.dtstack.taier.scheduler.utils.JobKeyUtils.getJobTriggerTimeFromJobKey(childKey)))
+                    .collect(Collectors.toSet());
+            if (CollectionUtils.isEmpty(childJobKeys)) {
+                continue;
+            }
+            List<ScheduleJob> children = this.lambdaQuery()
+                    .in(ScheduleJob::getJobKey, childJobKeys)
+                    .eq(ScheduleJob::getIsDeleted, Deleted.NORMAL.getStatus())
+                    .list();
+            for (ScheduleJob child : children) {
+                if (!visited.add(child.getJobId())) {
+                    continue;
+                }
+                results.put(child.getJobId(), child.getCycTime());
+                if (!isOnlyNextChild) {
+                    queue.add(child);
+                }
+            }
+        }
+        return results;
+    }
+
+    /**
+     * 获取 taskId 和 jobId 对应的 map, key 为 taskId
+     *
+     * @param jobIds    jobId 集合
+     * @param isDeleted 是否删除
+     * @return map: taskId -> jobId
+     */
+    public Map<Long, String> getTaskIdJobIdMap(List<String> jobIds, Integer isDeleted) {
+        if (CollectionUtils.isEmpty(jobIds)) {
+            return Collections.emptyMap();
+        }
+        List<ScheduleJob> scheduleJobs = this.lambdaQuery()
+                .in(ScheduleJob::getJobId, jobIds)
+                .eq(ScheduleJob::getIsDeleted, isDeleted)
+                .list();
+        return scheduleJobs.stream()
+                .collect(Collectors.toMap(ScheduleJob::getTaskId, ScheduleJob::getJobId, (a, b) -> a));
+    }
+
+    /**
+     * 批量更新实例状态和日志
+     *
+     * @param jobIds  实例 id 集合
+     * @param status  状态
+     * @param logInfo 日志
+     */
+    public void updateStatusAndLogInfoByIds(List<String> jobIds, Integer status, String logInfo) {
+        if (CollectionUtils.isEmpty(jobIds)) {
+            return;
+        }
+        jobIds.forEach(jobId -> updateStatusAndLogInfoById(jobId, status, logInfo));
     }
 
     /**

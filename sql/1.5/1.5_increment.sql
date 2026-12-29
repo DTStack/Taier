@@ -98,3 +98,9 @@ INSERT INTO task_param_template (task_type, task_name, task_version, params, gmt
 insert into dict(dict_code,dict_name,dict_value,dict_desc,type,sort,data_type,depend_name,is_default,gmt_create,gmt_modified,is_deleted)
 values('27','OracleSQL','{"actions":["SAVE_TASK","RUN_TASK","STOP_TASK","SUBMIT_TASK","OPERATOR_TASK"],"barItem":["task","dependency","task_params","env_params"],"formField":["datasource"],"renderKind":"editor","dataTypeCodes":[2]}','',30,0,'STRING','',0,'2023-11-06 13:35:00','2023-11-06 13:35:00',0);
 COMMIT;
+
+-- 2026-12-07 add condition branch task to dict
+insert into dict(dict_code,dict_name,dict_value,dict_desc,type,sort,data_type,depend_name,is_default,gmt_create,gmt_modified,is_deleted)
+select '100','条件分支','{"actions":["SAVE_TASK","SUBMIT_TASK","OPERATOR_TASK"],"barItem":["task","dependency","task_params"],"formField":[],"renderKind":"condition"}','',30,17,'STRING','',1,now(),now(),0
+from dual where not exists (select 1 from dict where type=30 and dict_code='100');
+COMMIT;

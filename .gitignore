@@ -46,3 +46,8 @@ taier-data-develop/**/static/**/*.json
 taier-data-develop/**/static/**/images/
 taier-data-develop/**/static/**/static/
 taier-data-develop/**/static/**/assets/
+# 本地调试：数据库配置与 SQL 执行记录（含密码，勿提交）
+/bin/local/
+/sql/local/
+# maven wrapper 运行时按 wrapperUrl 自动下载，勿提交
+.mvn/wrapper/maven-wrapper.jar
